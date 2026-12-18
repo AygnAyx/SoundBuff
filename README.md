@@ -88,7 +88,7 @@ Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa
 
 ## Canlı ses göstergesi
 
-Genel ve Mikrofon sekmelerinde ses seviyesi yaklaşık 32 milisaniyede bir okunur. Ortadaki iki sütun son ölçümü gösterir. Diğer sütunlar aynı değeri daha kısa çizer. Ses düştüğünde gösterge hemen yeni seviyeye iner. Üstte kalan blokların rengi yarım saniye içinde saydamlaşarak kaybolur. Ses yeniden yükselirse o bloklar hemen güncel renge döner.
+Genel ve Mikrofon sekmelerinde ses seviyesi yaklaşık 32 milisaniyede bir okunur. Ortadaki iki sütun son ölçümü gösterir. Diğer sütunlar aynı değeri daha kısa çizer. Ses düştüğünde yalnızca bir önceki seviyenin güncel seviyenin üstünde kalan blokları yarım saniye içinde saydamlaşarak kaybolur. Gösterge yeniden değiştiğinde eski iz hemen silinir.
 
 Yüzde, ayarladığınız seviyeyi gösterir. %100’den %500’e doğru renkler koyulaşır ve yüksek sesler için 12 sıranın üzerinde 3 ek sıra kademeli olarak devreye girer. Güncel seviyeyi gösteren blokların saydamlığı sabit kalır. Bu görsel ölçekleme ses kazancını değiştirmez.
 

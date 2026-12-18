@@ -27,11 +27,7 @@ partial class Ses {
   static readonly double[] shape={.34,.56,.84,.68,.5,1,1,.5,.68,.84,.56,.34};
   static readonly int Columns=shape.Length;
   readonly int[] heights=new int[Columns];
-  struct Trail {
-   internal long Until;
-   internal int Tone;
-  }
-  readonly Trail[,] trails=new Trail[Columns,Steps+ExtraSteps];
+  readonly int[] previousHeights=new int[Columns];
   readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
   long frameMs,fadeUntil;
   readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
@@ -114,15 +110,13 @@ partial class Ses {
    for(int col=0;col<Columns;col++){
     int h=(int)Math.Round(peak*shape[col]);
     if(h==heights[col])continue;
-    // Preserve only the color of newly exposed blocks. Earlier drops keep
-    // their own expiry so a quiet signal cannot extend a high peak.
-    if(h<heights[col]){
-     fadeUntil=frameMs+FadeMs;
-     var trail=new Trail{Until=fadeUntil,Tone=Tone(heights[col])};
-     for(int j=h;j<heights[col];j++)trails[col,j]=trail;
+    // Snapshot the entire previous display once, including unchanged columns.
+    if(!changed){
+     Array.Copy(heights,previousHeights,Columns);
+     fadeUntil=h<heights[col]?frameMs+FadeMs:0;
+     changed=true;
     }
     heights[col]=h;
-    changed=true;
    }
    return changed;
   }
@@ -130,7 +124,7 @@ partial class Ses {
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
    level=0;
    fadeUntil=0;
-   Array.Clear(trails,0,trails.Length);
+   Array.Clear(previousHeights,0,Columns);
    Array.Clear(heights,0,Columns);InvalidateVisual();
   }
   internal void Stop(){
@@ -181,14 +175,10 @@ partial class Ses {
     DrawBlocks(dc,x,blockWidth,step,0,h,brush,opacity);
     // The three upper rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
-    if(fadeUntil<=frameMs)continue;
-    for(int j=h;j<Steps+ExtraSteps;){
-     var trail=trails[col,j];
-     if(trail.Until<=frameMs){j++;continue;}
-     int start=j++;
-     while(j<Steps+ExtraSteps&&trails[col,j].Until==trail.Until&&trails[col,j].Tone==trail.Tone)j++;
-     double remaining=(trail.Until-frameMs)/(double)FadeMs;
-     DrawBlocks(dc,x,blockWidth,step,start,j,tones[trail.Tone],opacity*.60*remaining);
+    int previous=previousHeights[col];
+    if(fadeUntil>frameMs&&previous>h){
+     double remaining=(fadeUntil-frameMs)/(double)FadeMs;
+     DrawBlocks(dc,x,blockWidth,step,h,previous,tones[Tone(previous)],opacity*.60*remaining);
     }
    }
   }
