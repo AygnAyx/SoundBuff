@@ -22,15 +22,11 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Buckets=15,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
-  const double RiseMs=150,FallMs=240;
-  // Each column keeps the same loudness rank, never a moving time position.
-  static readonly int[] ranks={13,9,3,6,10,0,1,8,5,2,11,14};
-  static readonly int Columns=ranks.Length;
+  const int Columns=15,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
+  const double RiseMs=100,FallMs=240;
   readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
-  readonly double[] peaks=new double[Buckets+1];
-  readonly long[] times=new long[Buckets+1];
-  readonly double[] ranked=new double[Buckets+1];
+  readonly double[] peaks=new double[Columns];
+  readonly long[] times=new long[Columns];
   readonly double[] smoothed=new double[Columns];
   readonly int[] heights=new int[Columns];
   long lastFrame,lastSound;
@@ -98,32 +94,31 @@ partial class Ses {
    timer.Interval=TimeSpan.FromSeconds(2);
   }
   internal void Sample(float value,long nowMs){
-   // Keep the strongest reading per 1/15 s, including the two partial
-   // intervals at the edges of a rolling second. Use elapsed time even
-   // when the dispatcher misses frames.
-   long bucket=nowMs*Buckets/WindowMs;
-   int slot=(int)(bucket%peaks.Length);
+   // Each stationary column holds one 1/15-second slice. Update it as soon
+   // as a peak arrives, without scrolling or reordering the other columns.
+   long bucket=nowMs*Columns/WindowMs;
+   int slot=(int)(bucket%Columns);
    double level=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
    if(level==0&&!visibleSignal)return;
    double elapsed=visibleSignal?Math.Max(0,nowMs-lastFrame):SampleMs;
    lastFrame=nowMs;
-   if(level>0)lastSound=nowMs;
-   if(times[slot]*Buckets/WindowMs!=bucket||level>=peaks[slot]){
-    times[slot]=nowMs;
-    peaks[slot]=level;
+   if(level>0){
+    lastSound=nowMs;
+    if(times[slot]*Columns/WindowMs!=bucket||level>=peaks[slot]){
+     times[slot]=nowMs;
+     peaks[slot]=level;
+    }
    }
-   for(int i=0;i<peaks.Length;i++){
-    double age=(nowMs-times[i])/(double)WindowMs;
-    ranked[i]=age>=1?0:Steps*peaks[i]*(1-age*age);
-   }
-   Array.Sort(ranked);
-   visibleSignal=ranked[Buckets]>0;
-   // Smooth the display without slowing peak sampling or extending the one-second tail.
+   visibleSignal=nowMs-lastSound<WindowMs;
    double rise=1-Math.Exp(-elapsed/RiseMs),fall=1-Math.Exp(-elapsed/FallMs);
    double ceiling=visibleSignal?Steps*(1-(nowMs-lastSound)/(double)WindowMs):0;
    for(int col=0;col<Columns;col++){
-    double delta=ranked[Buckets-ranks[col]]-smoothed[col];
-    double change=delta>0?Math.Min(delta*rise,elapsed/50):delta*fall;
+    if(nowMs-times[col]>=WindowMs){
+     peaks[col]=smoothed[col]=0;
+     continue;
+    }
+    double delta=Steps*peaks[col]-smoothed[col];
+    double change=delta>0?Math.Min(delta*rise,elapsed/35):delta*fall;
     smoothed[col]=Math.Min(ceiling,smoothed[col]+change);
    }
    if(UpdateHeights())InvalidateVisual();
