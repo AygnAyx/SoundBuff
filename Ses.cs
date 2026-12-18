@@ -63,6 +63,7 @@ partial class Ses {
     if(MessageBox.Show(w,prompt,"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    }
    cfg.Paused=!wasPaused;
+   if(cfg.Paused)StopMic();
    if(cfg.Paused)priority.Reset();
    if(managed)StoreFilters();
    confirmed=cfg.Paused?200:Math.Max(200,Percent(ActiveProfile.Gain));
@@ -279,7 +280,7 @@ partial class Ses {
   }finally{sync=false;}
  }
  static void ResetMixerView(){
-  if(!appsTab)return;
+  if(!appsTab&&!micTab)return;
   ShowApps(false);
   UI<ScrollViewer>("home").ScrollToTop();
   UI<ScrollViewer>("appScroll").ScrollToTop();
@@ -379,7 +380,7 @@ partial class Ses {
   Btn("power").Click+=delegate{TogglePower();};
   BindGuard();
   BindBalance();BindSound();
-  BindMixer();BindMeter();
+  BindMixer();BindMeter();BindMic();
   Btn("power").MouseEnter+=delegate{GlowLogo(true);};
   Btn("power").MouseLeave+=delegate{GlowLogo(false);};
   Btn("resumeCancel").Click+=delegate{EndPrompt();};
@@ -393,9 +394,10 @@ partial class Ses {
   Btn("back").Click+=delegate{Page(false);};
   Btn("appearanceTab").Click+=delegate{section=Section.Appearance;Page(true);};
   Btn("volumeTab").Click+=delegate{section=Section.Volume;Page(true);};
-  Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;mouseShortcuts=false;Page(true);};
-  Btn("keyboardMode").Click+=delegate{mouseShortcuts=false;Rows();};
-  Btn("mouseMode").Click+=delegate{mouseShortcuts=true;Rows();};
+  Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;mouseShortcuts=foregroundKeys=false;Page(true);};
+  Btn("keyboardMode").Click+=delegate{mouseShortcuts=foregroundKeys=false;Rows();};
+  Btn("foregroundMode").Click+=delegate{mouseShortcuts=false;foregroundKeys=true;Rows();};
+  Btn("mouseMode").Click+=delegate{mouseShortcuts=true;foregroundKeys=false;Rows();};
   Btn("meterTab").Click+=delegate{section=Section.Meters;Page(true);};
   Btn("appTab").Click+=delegate{section=Section.App;Page(true);};
   Btn("soundTab").Click+=delegate{SoundPage(null);};
@@ -407,7 +409,7 @@ partial class Ses {
   };
   w.StateChanged+=delegate{if(exiting)return;if(w.WindowState==WindowState.Minimized){CancelCapture();EndPrompt();RestoreHome();panel.Reveal();}else panel.Dismiss();};
   w.Deactivated+=delegate{CancelCapture();};
-  w.Closed+=delegate{StopHotkeys();StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
+  w.Closed+=delegate{StopHotkeys();StopMic();StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
   slider.SizeChanged+=delegate{PaintVolume(At(slider.Value));UpdateScale();};
   slider.PreviewMouseLeftButtonDown+=delegate{dragging=true;};
   slider.ValueChanged+=delegate{if(sync)return;if(dragging)Preview(At(slider.Value));else ApplyLevel(At(slider.Value),false);};
@@ -471,7 +473,7 @@ partial class Ses {
    using(var stream=typeof(Ses).Assembly.GetManifestResourceStream("ui.xaml"))w=(Window)XamlReader.Load(stream);
    app.Resources["soundMark"]=w.FindResource("soundMark");
    app.Resources["soundMarkSlots"]=w.FindResource("soundMarkSlots");
-   app.SessionEnding+=delegate{StopMixer();exiting=true;};
+   app.SessionEnding+=delegate{StopMic();StopMixer();exiting=true;};
    app.Activated+=delegate{if(!busy&&!dragging&&!exiting&&appsTab&&!w.IsMouseCaptureWithin)ResetMixerView();};
    app.MainWindow=w;slider=UI<Slider>("gain");
    Theme();Labels();Bind();Refresh(true);Discover();RenderDevices();panel=new FloatingPanel();

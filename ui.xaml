@@ -151,7 +151,10 @@
     <TextBlock Name="generalTabLabel" Margin="8,0,2,0"/></StackPanel></Button>
    <Button Name="appLevels" FontSize="14" Margin="2,0" Padding="0"><StackPanel Orientation="Horizontal">
     <ContentControl Name="mixGlyph" Focusable="False" VerticalAlignment="Center"/>
-    <TextBlock Name="appsTabLabel" Margin="8,0,2,0"/></StackPanel></Button>
+    <TextBlock Name="appsTabLabel" Margin="6,0,2,0"/></StackPanel></Button>
+   <Button Name="micLevels" FontSize="14" Margin="2,0" Padding="0"><StackPanel Orientation="Horizontal">
+    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+    <TextBlock Name="micTabLabel" Margin="6,0,2,0"/></StackPanel></Button>
   </UniformGrid>
  </Border>
  <StackPanel Name="mainVolume">
@@ -204,6 +207,56 @@
    </Grid>
   </Border>
  </StackPanel>
+ <Grid Name="micPanel" Height="524" Visibility="Collapsed">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,14">
+   <StackPanel>
+    <Button Name="micDevice" HorizontalContentAlignment="Stretch" Height="38" Padding="12,0">
+     <Grid>
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontWeight="Normal" VerticalAlignment="Center" FontSize="16"/>
+      <TextBlock Name="micName" Margin="26,0,24,0" TextTrimming="CharacterEllipsis"/>
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12"/>
+     </Grid>
+    </Button>
+    <Grid Height="96" Margin="0,6,0,0">
+     <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
+     <Button Name="micMinus" Width="44" Height="44" HorizontalAlignment="Left" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+     <TextBlock Name="micValue" FontSize="48" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <Button Name="micPlus" Width="44" Height="44" HorizontalAlignment="Right" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    </Grid>
+    <Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="28" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
+    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="3,0,3,12">
+     <TextBlock Name="micMin"/><TextBlock Name="micMid" HorizontalAlignment="Center"/><TextBlock Name="micMax" HorizontalAlignment="Right"/>
+    </Grid>
+    <UniformGrid Rows="1" Height="36" Margin="-3,0">
+     <Button Name="micMute" Margin="3,0" Padding="0"><StackPanel Orientation="Horizontal">
+      <TextBlock Name="micMuteIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+      <TextBlock Name="micMuteLabel" Margin="8,0,0,0"/></StackPanel></Button>
+     <Button Name="micTest" Margin="3,0" Padding="0"><StackPanel Orientation="Horizontal">
+      <TextBlock Name="micTestIcon" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" VerticalAlignment="Center"/>
+      <TextBlock Name="micTestLabel" Margin="8,0,0,0"/></StackPanel></Button>
+    </UniformGrid>
+    <TextBlock Name="micHint" Margin="0,9,0,0" TextAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap"/>
+   </StackPanel>
+  </Border>
+  <Border Grid.Row="1" Margin="0,12,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,12,16,12">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <TextBlock Name="micAppsTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <TextBlock Name="virtualTitle" Foreground="{DynamicResource sub}" Margin="0,0,9,0" FontSize="12" VerticalAlignment="Center"/>
+     <CheckBox Name="virtualMic" VerticalAlignment="Center"/>
+    </StackPanel>
+    <Grid Grid.Row="1" Margin="0,5,0,10">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Name="micAdvice" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     <Button Name="micHelp" Grid.Column="1" Height="30" Margin="8,0,0,0" FontSize="12" Padding="9,0"/>
+    </Grid>
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="micRows"/></ScrollViewer>
+    <TextBlock Grid.Row="2" Name="micEmpty" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource sub}" FontSize="13" VerticalAlignment="Center" Margin="8"/>
+   </Grid>
+  </Border>
+ </Grid>
  <Grid Name="appVolume" Height="524" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="116"/><RowDefinition/><RowDefinition Height="50"/></Grid.RowDefinitions>
   <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,6,9,5"><StackPanel>
@@ -441,7 +494,7 @@
   </Grid></Border>
  </StackPanel>
  <Border Name="shortcutMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
-  <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="mouseMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
+  <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="foregroundMode" Padding="0" Margin="2,0"/><Button Name="mouseMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
  </Border>
  <Border Name="floatPreview" Background="{DynamicResource card}" Padding="0,10" Margin="0,0,0,10" CornerRadius="16" Visibility="Collapsed"/>
  <Border Name="standardPanel" Background="{DynamicResource card}" CornerRadius="16" Padding="16,4"><StackPanel Name="rows"/></Border>

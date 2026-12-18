@@ -32,17 +32,20 @@ partial class Ses {
   float peak;
   bool visibleSignal;
   internal bool Signal{get{return visibleSignal;}}
-  internal LevelMeter(){
+  readonly bool input;
+  internal LevelMeter(bool microphone=false){
+   input=microphone;
    timer.Interval=TimeSpan.FromMilliseconds(32);
    timer.Tick+=delegate{ReadPeak();};
   }
   internal void Sync(){
    Opacity=Math.Max(20,Math.Min(100,cfg.MeterOpacity))/100.0;
    if(testing)return;
-   if(!cfg.HomeMeter||!IsVisible||exiting||w.WindowState==WindowState.Minimized||Master.Muted||master<=0||
-      cfg.Paused||String.IsNullOrEmpty(deviceId)){Stop();return;}
-   if(endpoint!=deviceId){
-    Stop();endpoint=deviceId;
+   string path=input?(micState==null||micState.Muted||micState.Level<=0?null:micState.Path):(Master.Muted||master<=0?null:deviceId);
+   if(!cfg.HomeMeter||!IsVisible||exiting||w.WindowState==WindowState.Minimized||
+      cfg.Paused||String.IsNullOrEmpty(path)){Stop();return;}
+   if(endpoint!=path){
+    Stop();endpoint=path;
    }
    if(!timer.IsEnabled)timer.Start();
    InvalidateVisual();

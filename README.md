@@ -16,14 +16,32 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.
 - Kopyalama için Windows 20348 veya daha yeni bir sürüm gerekir. Aygıtların gecikmeleri farklı olabilir. Korumalı veya özel moddaki akışların kopyalanması garanti edilmez.
 
+## Mikrofon
+
+**Mikrofon** sekmesindeki aygıt seçimi SoundBuff’ın yönettiği girişi belirler. Windows varsayılanını takip edebilir veya belirli bir aygıt seçebilirsiniz. Seçilen aygıt ayrılırsa SoundBuff başka bir aygıta kendiliğinden geçmez. Üstteki %0–100 çubuğu ve sessize alma düğmesi seçili Windows girişini kullanan tüm uygulamaları etkiler. Arka plan göstergesi Windows’un bildirdiği sinyali gösterir.
+
+**Test et** üç saniye boyunca sesi belleğe alır, ardından o anki varsayılan çıkıştan bir kez çalar. Dosya oluşturmaz. Durdur düğmesi, mikrofonu sessize alma veya sekmeden çıkma testi sonlandırır.
+
+### Uygulamaya özel mikrofon
+
+Sanal mikrofon başlangıçta kapalıdır. Standart kontroller sürücü gerektirmez. Bağımsız kontrol için her uygulamaya ayrı bir [VB-CABLE](https://vb-audio.com/Cable/) hattı gerekir. Sürücü SoundBuff paketine dahil değildir.
+
+1. VB-CABLE kuruluysa fiziksel girişinizi seçip **Sanal mikrofon** seçeneğini açın. Kabloyu Windows’un varsayılan hoparlörü yapmayın.
+2. Hedef uygulamanın giriş aygıtı olarak **CABLE Output** veya ayrı bir A–D hattını seçin. Uygulamada mikrofon kullanımını başlatın.
+3. SoundBuff’ın Mikrofon sekmesindeki uygulama satırında **Bağla** düğmesine tıklayın. Ses düzeyini ve sessiz durumunu bu satırdan yönetin. **Uygulamalar** sekmesinden de bağlı mikrofonu susturabilirsiniz. Sağ tıkla bağlantıyı kaldırabilirsiniz.
+4. SoundBuff seçilen giriş, kablo ve uygulama eşleşmesini hatırlar. Paylaşılan bir hat algılandığında, uygulama mikrofonu bıraktığında, SoundBuff pasife alındığında veya sanal özellik kapatıldığında aktarım durur. Uygulamayı tekrar doğrudan kullanmak için giriş aygıtını eski haline getirin.
+
+Ayrı düzeyler yalnızca SoundBuff üzerinden aktarılan sesi etkiler. Uygulamalar fiziksel mikrofonu doğrudan açabilir. Kablolar ses erişimini engellemez. Aynı tarayıcıdaki sekmeler tek uygulama olarak görünebilir.
+
 ## Klavye kısayolları
 
-**Ayarlar → Kısayollar → Klavye** bölümünde bir işlem için **Tuş ata** seçeneğine tıklayın. Ctrl veya Alt ile bir tuşa basın. Shift de ekleyebilirsiniz. İşlev tuşları tek başına kullanılabilir. F12 Windows için ayrılmıştır. Esc ile iptal edin. Atamayı kaldırmak için yanındaki × düğmesini kullanın.
+**Ayarlar → Kısayollar → Genel tuşlar** bölümünde bir işlem için **Tuş ata** seçeneğine tıklayın. Ctrl veya Alt ile bir tuşa basın. Shift de ekleyebilirsiniz. İşlev tuşları tek başına kullanılabilir. F12 Windows için ayrılmıştır. Esc ile iptal edin. Atamayı kaldırmak için yanındaki × düğmesini kullanın.
 
 Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa da seçtiğiniz tuşlar Windows genelinde çalışır. Çakışma durumunda farklı bir birleşim seçin. Windows kayıt sırasında yeni birleşimi reddederse eski atama korunur.
 
 - Ses açma, kısma ve sessize alma varsayılan ses çıkışını kullanır. Ses adımı ve sınırları **Ses düzeyi** sekmesinden ayarlanır.
-- Mikrofon kısayolu Windows’un varsayılan kayıt aygıtının sessiz durumunu değiştirir. Mikrofon kaydı başlatmaz.
+- Mikrofon kısayolu Mikrofon sekmesinde seçilen aygıtın sessiz durumunu değiştirir. Mikrofon kaydı başlatmaz.
+- **Öndeki uygulama** bölümünde sesi artırma, azaltma, sessize alma ve mikrofonu açıp kapama işlemlerine ayrı tuşlar atayabilirsiniz. Kısayol tuşa basıldığında önde bulunan uygulamanın ses oturumlarını kullanır. Eşleşme bulunmazsa genel ses değişmez. Mikrofon kısayolu için bağlantı gerekir.
 - Ani ses koruması, etkin çıkışın geçerli profilini kullanır. SoundBuff pasifken ses düzeyi ve koruma kısayolları devre dışıdır.
 - SoundBuff’ı etkinleştirme, duraklatma, ana pencereyi ve karıştırıcıyı açma işlemlerine de tuş atayabilirsiniz.
 
@@ -64,6 +82,7 @@ python .\check_dynamics.py
 - Ses.cs, ui.xaml ve ShellUI.cs ana pencereyi ve sistem tepsisini yönetir.
 - Float.cs, float.xaml ve FloatMixer.cs yüzen denetimi oluşturur.
 - Mixer.cs ve SessionAudio.cs uygulama seslerini yönetir.
+- MicPanel.cs, Microphone.cs ve MicStream.cs giriş seçimini, sanal mikrofonu ve test akışını yönetir.
 - Dynamics.c ses işlemcisinin kaynağıdır. Derleme betiği SesArtiDynamics.dll dosyasını uygulamaya gömer. DLL dosyasını yeniden derlemek için Zig kurulu bir ortamda `.\derle.ps1 -RebuildDynamics` komutunu çalıştırın.
 - SoundBuff-Logo.svg vektör logodur. ses.ico Windows simgelerini içerir.
 

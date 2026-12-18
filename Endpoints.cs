@@ -38,9 +38,19 @@ public class Endpoint {
    throw;
   }finally{Marshal.ReleaseComObject(client);}
  }
- public static List<Endpoint> Scan(){
+ // Some driver entries retain an active registry flag even when Windows
+ // has no usable capture endpoint. Confirm the state with Core Audio.
+ static bool LiveInput(string id){
+  Devices list=null;Device device=null;
+  try{
+   list=(Devices)new Enumerator();list.GetDevice("{0.0.1.00000000}."+id,out device);
+   uint state;device.GetState(out state);return state==1;
+  }catch(COMException){return false;}
+  finally{ProcessAudio.Release(device);ProcessAudio.Release(list);}
+ }
+ public static List<Endpoint> Scan(bool capture=false){
   List<Endpoint> result=new List<Endpoint>();
-  using(var root=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render")){
+  using(var root=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\"+(capture?"Capture":"Render"))){
    foreach(string key in root.GetSubKeyNames()){
     try{
      var e=new Endpoint{Id=Guid.Parse(key).ToString("B")};
@@ -52,6 +62,7 @@ public class Endpoint {
        e.Driver=(string)p.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},6","");
       }
       if(String.IsNullOrEmpty(e.Name))continue;
+      if(capture){if(e.Online&&LiveInput(e.Id))result.Add(e);continue;}
       using(var fx=entry.OpenSubKey("FxProperties")){
        if(fx!=null){
         e.Disabled=Convert.ToInt32(fx.GetValue("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5",0))==1;

@@ -79,7 +79,7 @@ partial class Ses{
    if(path=="apps"||path=="guardHome"){
     var home=UI<ScrollViewer>("home");
     Assert(home.Content is FrameworkElement&&((FrameworkElement)home.Content).ActualHeight<=home.ActualHeight,"main content fits");
-    Assert(Math.Abs(Btn("mainLevels").TranslatePoint(new Point(),root).X+Btn("appLevels").TranslatePoint(new Point(Btn("appLevels").ActualWidth,0),root).X-root.ActualWidth)<2,"tabs centered");
+    Assert(Math.Abs(Btn("mainLevels").TranslatePoint(new Point(),root).X+Btn("micLevels").TranslatePoint(new Point(Btn("micLevels").ActualWidth,0),root).X-root.ActualWidth)<2,"tabs centered");
    }
    CheckRenderScales(root);
   }
@@ -226,6 +226,12 @@ partial class Ses{
   RunShortcut("microphone");Assert(!simulatedMic,"microphone restored in simulation");
   foreach(string action in commands)if(cfg.Hotkeys.Any(x=>x.Action==action))AssignKey(action,null);
   Assert(registered.Count==0&&cfg.Hotkeys.Count==0,"remove and unregister");
+  Btn("foregroundMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("keysApp");
+  Assert(foregroundKeys&&rows.Children.Count==4,"foreground key group");
+  assign(3).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(6,77);
+  ReadSettings();Assert(cfg.Hotkeys.Single().Action=="appMic","foreground shortcut persists");
+  AssignKey("appMic",null);
+  Btn("keyboardMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Btn("appTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  }
  static void CheckOutputPriority(){
@@ -290,6 +296,74 @@ partial class Ses{
   Assert(!appsTab&&slider.IsVisible,"tray opens general");
   ShowApps(true);Open();Assert(!appsTab&&slider.IsVisible,"reopen active window");
   section=Section.App;
+ }
+ static void CheckMicrophone(){
+  int before=Level;
+  Assert(!cfg.VirtualMic&&cfg.MicLevels.Count==0,"mic routing opt-in");
+  var samples=new short[]{-32768,2000,32767};
+  MicStream.Attenuate(samples,3,.5f);Assert(samples.SequenceEqual(new short[]{-16384,1000,16383}),"mic attenuation");
+  MicStream.Attenuate(samples,3,0);Assert(samples.All(v=>v==0),"mic silence");
+  Btn("micLevels").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("micEmpty");
+  Assert(micTab&&!appsTab&&!slider.IsVisible&&!Btn("micTest").IsEnabled,"no input available");
+  var physical=new Endpoint{Id="physical",Name="Mikrofon",Driver="USB Audio",Online=true};
+  var cable=new Endpoint{Id="virtual",Name="CABLE Output",Driver="VB-Audio Virtual Cable",Online=true};
+  Assert(Cable(physical,true)==null&&Cable(cable,true)=="CABLE"&&Cable(cable,false)==null,"pair cable direction");
+  inputs.Add(physical);inputs.Add(cable);
+  micState=new MicState{Path=CapturePrefix+physical.Id,Level=65};
+  var s=new SoundSession{Name="Discord",Key="voice",Output=cable.Id,Playing=true};
+  var alt=new SoundSession{Name="Google Chrome",Key="web",Output=physical.Id,Playing=true};
+  listeners.Add(s);listeners.Add(alt);
+  DrawMic();Shot("micOff");
+  Assert(!Eligible(s)&&Btn("micTest").IsEnabled,"mic test available without routing");
+  Btn("micPlus").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(micState.Level==65+cfg.Step,"mic step");
+  UI<Slider>("micGain").Value=74;
+  Btn("micMute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(micState.Muted&&micState.Level==74&&!Btn("micTest").IsEnabled&&Txt("micValue").Text==P(0),"mute mic only");
+  Btn("micMute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(!micState.Muted&&micState.Level==74&&Level==before,"restore mic independent of master");
+  cables.Add(cable.Id,"virtualOutput");
+  var toggle=UI<CheckBox>("virtualMic");toggle.IsChecked=true;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(Eligible(s)&&MicRule(s)==null&&!Eligible(alt),"requires explicit connection");
+  var row=micRows[s.Key].Root;
+  row.Children.OfType<Button>().Single(x=>x.IsVisible).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  row.Children.OfType<Slider>().Single().Value=58;
+  Assert(MicRule(s).Level==58,"mic level");
+  SaveMix();ReadSettings();
+  Assert(cfg.VirtualMic&&MicRule(s).Level==58,"mic link and level persist");
+  micState.Path=CapturePrefix+"changed";Assert(MicRule(s)==null,"never share a replacement input without consent");
+  micState.Path=CapturePrefix+physical.Id;
+  Assert(MicRule(s).Level==58,"restore selected input");
+  var previous=cfg.Paused;cfg.Paused=true;Assert(MicRule(s)==null,"pause blocks routes");cfg.Paused=previous;
+  for(int i=0;i<45;i++)micMeter.Sample((float)(.025+.45*Math.Abs(Math.Cos(i*.24))));
+  Shot("mic");
+  Assert(UI<ScrollViewer>("home").ScrollableHeight==0&&micMeter.Signal,"mic view fits");
+  RunShortcut("appMic",s.Key);Assert(MicRule(s).Muted==true&&!micState.Muted,"mute routed microphone only");
+  Shot("micMuted");
+  alt.Output=cable.Id;Assert(!Eligible(s)&&!Eligible(alt),"shared cable blocked");
+  alt.Output=physical.Id;
+  var app=new SoundSession{Name=s.Name,Key=s.Key,Playing=true,Level=80,Output=ActiveKey};
+  lastSessions.Add(app);
+  ShowApps(true);Shot("micInApps");
+  Assert(appRows[app.Key].mic.IsEnabled,"mic button in mixer");
+  appRows[app.Key].mic.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(MicRule(s).Muted==false,"restore from mixer");
+  RunShortcut("appMute",app.Key);
+  Assert(cfg.AppLevels.Single(x=>x.Key==app.Key).Muted==true&&!Master.Muted,"active app mute");
+  app.Muted=true;RunShortcut("appMute",app.Key);
+  Assert(cfg.AppLevels.Single(x=>x.Key==app.Key).Muted==false,"active app unmute");
+  app.Muted=false;
+  RunShortcut("appUp",app.Key);Assert(cfg.AppLevels.Single(x=>x.Key==app.Key).Level==80+cfg.Step,"active app up");
+  RunShortcut("appDown",app.Key);Assert(cfg.AppLevels.Single(x=>x.Key==app.Key).Level==80-cfg.Step,"active app down");
+  RunShortcut("appMute","missing");Assert(Level==before&&!Master.Muted,"missing app does not change master");
+  ShowApps(false,true);cfg.Light=true;cfg.English=true;Theme();Labels();DrawMic();w.UpdateLayout();Shot("micEn");
+  cfg.Light=cfg.English=false;Theme();Labels();
+  toggle.IsChecked=false;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(!cfg.VirtualMic&&MicRule(s)==null,"opt out stops virtual routing");
+  Btn("settings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Page(false);
+  Assert(!micTab&&slider.IsVisible,"leave microphone on navigation");
+  ShowApps(false);lastSessions.Clear();cfg.AppLevels.RemoveAll(x=>x.Key==s.Key);
+  micState=null;listeners.Clear();inputs.Clear();cables.Clear();cfg.MicLevels.Clear();SaveMix();Persist();
  }
  static void CheckApps(){
   string baseline=File.ReadAllText(ManagedFile),first=ActiveKey,second=Guid.NewGuid().ToString("B");
@@ -575,7 +649,7 @@ partial class Ses{
   RunShortcut("mixer");Assert(appsTab,"keyboard opens mixer");
   RunShortcut("home");Assert(!appsTab,"keyboard opens general");
   CheckLevelMeter();
-  CheckApps();CheckRouting();
+  CheckMicrophone();CheckApps();CheckRouting();
   shortcut.IsChecked=false;shortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(!ActiveProfile.Guard&&toggle.IsChecked==false,"home switch disables settings");
   ApplyLevel(967,false);

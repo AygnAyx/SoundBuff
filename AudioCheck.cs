@@ -5,7 +5,7 @@ using Microsoft.Win32;
 [ComImport,Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface Devices{void Skip();void GetDefaultAudioEndpoint(int flow,int role,out Device d);void GetDevice([MarshalAs(UnmanagedType.LPWStr)]string id,out Device d);}
 [ComImport,Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface Device{void Activate(ref Guid id,int context,IntPtr p,[MarshalAs(UnmanagedType.IUnknown)]out object m);void Skip2();void GetId([MarshalAs(UnmanagedType.LPWStr)]out string id);}
+interface Device{void Activate(ref Guid id,int context,IntPtr p,[MarshalAs(UnmanagedType.IUnknown)]out object m);void Skip2();void GetId([MarshalAs(UnmanagedType.LPWStr)]out string id);void GetState(out uint state);}
 public class AudioCheck{
  public static string Name="Çıkış bulunamadı";
  public static string Status(){
@@ -76,12 +76,20 @@ public class Master{
    return new[]{left*100,right*100};
   });
  }
- internal static bool ToggleMicrophone(){
-  return WithEndpoint(null,null,delegate(EndpointVolume ep,string id){
-   bool before,after;Guid context=Guid.Empty;
-   ep.GetMute(out before);ep.SetMute(!before,ref context);ep.GetMute(out after);
-   if(after==before)throw new InvalidOperationException();
-   return after;
+ internal static MicState Input(string id,int level=-1,bool toggle=false){
+  if(!String.IsNullOrEmpty(id)&&!id.StartsWith("{0.0.1.00000000}."))throw new ArgumentException();
+  return WithEndpoint<MicState>(null,String.IsNullOrEmpty(id)?null:id,delegate(EndpointVolume ep,string actual){
+   var result=new MicState{Path=actual};
+   Guid context=Guid.Empty;
+   if(level>=0&&level<=100)ep.SetScalar(level/100f,ref context);
+   ep.GetMute(out result.Muted);
+   if(toggle){
+    bool before=result.Muted;
+    ep.SetMute(!before,ref context);ep.GetMute(out result.Muted);
+    if(result.Muted==before)throw new InvalidOperationException();
+   }
+   float x;ep.GetScalar(out x);result.Level=(int)Math.Round(100*x);
+   return result;
   },1);
  }
  static T WithEndpoint<T>(string expected,string output,Func<EndpointVolume,string,T> action,int flow=0){

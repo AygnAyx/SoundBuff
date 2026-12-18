@@ -21,7 +21,7 @@ internal sealed class ProcessAudio : IDisposable {
   void GetService(ref Guid id,[MarshalAs(UnmanagedType.IUnknown)]out object service);
  }
  [ComImport,Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
- interface Capture {
+ internal interface Capture {
   void GetBuffer(out IntPtr data,out uint frames,out uint flags,IntPtr position,IntPtr clock);
   void ReleaseBuffer(uint frames);void GetNextPacketSize(out uint frames);
  }
@@ -58,10 +58,10 @@ internal sealed class ProcessAudio : IDisposable {
    }
   }finally{Release(pending);Marshal.FreeHGlobal(blob);GC.KeepAlive(done);}
  }
- internal static Client Output(string id){
+ internal static Client Output(string id,bool capture=false){
   Devices devices=null;Device device=null;
   try{
-   devices=(Devices)new Enumerator();devices.GetDevice("{0.0.0.00000000}."+id,out device);
+   devices=(Devices)new Enumerator();devices.GetDevice(capture?id:"{0.0.0.00000000}."+id,out device);
    Guid iid=typeof(Client).GUID;object obj;
    device.Activate(ref iid,23,IntPtr.Zero,out obj);
    return (Client)obj;

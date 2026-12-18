@@ -22,6 +22,12 @@ public class Preferences {
  public int CommonLevel=-1;
  public bool SharedSettings;
  public bool ShareApps;
+ public string MicId="";
+ public bool VirtualMic;
+ public System.Collections.Generic.List<AppLevel> MicLevels=new System.Collections.Generic.List<AppLevel>();
+ public bool ShouldSerializeMicId(){return !String.IsNullOrEmpty(MicId);}
+ public bool ShouldSerializeMicLevels(){return MicLevels.Count>0;}
+ public bool ShouldSerializeVirtualMic(){return VirtualMic;}
  public System.Collections.Generic.List<Shortcut> Hotkeys=new System.Collections.Generic.List<Shortcut>();
  public bool ShouldSerializeHotkeys(){return Hotkeys.Count>0;}
  public bool HomeMeter=true,AppMeters=true,FloatMeters=true,MeterGradient=true;
@@ -43,7 +49,7 @@ partial class Ses {
  static Preferences cfg=new Preferences();
  static string prefs;
  enum Section { App, Appearance, Volume, Sound, Devices, Meters, Floating, Shortcuts }
- static bool mouseShortcuts;
+ static bool mouseShortcuts,foregroundKeys;
  static bool shortcutsTab{get{return section==Section.Shortcuts;}}
  static bool showFloatPreview{get{return floatingTab||shortcutsTab&&mouseShortcuts;}}
  static Section section;
@@ -80,7 +86,7 @@ partial class Ses {
   if(panel!=null)panel.ThemePanel();
  }
  static void Pick(Button b,bool active){
-  bool homeTab=b.Name=="mainLevels"||b.Name=="appLevels";
+  bool homeTab=b.Name=="mainLevels"||b.Name=="appLevels"||b.Name=="micLevels";
   if(b.Name=="stereoTab"||b.Name=="monoTab"){
    b.Background=BrushOf(active?"tint":"chip");b.Foreground=BrushOf(active?"accent":"sub");b.Tag=active?"preset":null;return;
   }
@@ -118,7 +124,8 @@ partial class Ses {
   Btn("appearanceTab").Content=T("Görünüm","Appearance");
   Btn("volumeTab").Content=T("Ses düzeyi","Volume");
   Btn("shortcutsTab").Content=T("Kısayollar","Shortcuts");
-  Btn("keyboardMode").Content=T("Klavye","Keyboard");
+  Btn("keyboardMode").Content=T("Genel tuşlar","Global keys");
+  Btn("foregroundMode").Content=T("Öndeki uygulama","Active app");
   Btn("mouseMode").Content=T("Yüzen düğme","Floating button");
   Btn("appTab").Content=T("Uygulama","Application");
   Btn("soundTab").Content=T("Ses işleme","Processing");
@@ -291,7 +298,7 @@ partial class Ses {
    tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
   }
   UI<Border>("shortcutMenu").Visibility=shortcutsTab?Visibility.Visible:Visibility.Collapsed;
-  Pick(Btn("keyboardMode"),!mouseShortcuts);Pick(Btn("mouseMode"),mouseShortcuts);
+  Pick(Btn("keyboardMode"),!mouseShortcuts&&!foregroundKeys);Pick(Btn("foregroundMode"),foregroundKeys&&!mouseShortcuts);Pick(Btn("mouseMode"),mouseShortcuts);
   UI<StackPanel>("rows").Children.Clear();
   var controls=UI<StackPanel>("controls");
   controls.Children.Clear();

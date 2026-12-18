@@ -111,14 +111,14 @@ public sealed class SessionAudio {
   IdentifyProcess(item,pid);
   return !String.IsNullOrEmpty(item.Key)&&item.Key==key;
  }
- void Identify(SoundSession item,SessionControl control){
+ internal void Identify(SoundSession item,SessionControl control){
   if(control.IsSystemSoundsSession()==0){item.Key="system";item.Name="Windows";return;}
   uint pid;control.GetProcessId(out pid);
   if(pid==ownPid||pid==0)return;
   IdentifyProcess(item,pid);
   if(item.Key!=null)item.Name=Product(item.Path);
  }
- static void IdentifyProcess(SoundSession item,uint pid){
+ internal static void IdentifyProcess(SoundSession item,uint pid){
   item.Pid=pid;
   IntPtr h=OpenProcess(0x1000,false,pid);
   if(h==IntPtr.Zero)return;

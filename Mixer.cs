@@ -59,7 +59,9 @@ partial class Ses {
   Tip("appLevels",T("Uygulamalar","Applications"));
   Txt("generalTabLabel").Text=T("Genel","General");Txt("appsTabLabel").Text=T("Uygulamalar","Applications");
   ShowHistory(UI<StackPanel>("historyRows").Children.Count);
-  Pick(Btn("mainLevels"),!appsTab);Pick(Btn("appLevels"),appsTab);
+  Tip("micLevels",T("Mikrofon","Microphone"));
+  Txt("micTabLabel").Text=T("Mikrofon","Microphone");
+  Pick(Btn("micLevels"),micTab);Pick(Btn("mainLevels"),!appsTab&&!micTab);Pick(Btn("appLevels"),appsTab);
   var check=UI<CheckBox>("shareApps");
   Txt("shareLabel").Text=T("Tüm çıkışlarda aynı uygulama seviyelerini kullan","Use the same app levels on all outputs");
   AutomationProperties.SetName(check,Txt("shareLabel").Text);
@@ -68,10 +70,13 @@ partial class Ses {
   check.IsChecked=cfg.ShareApps;
   if(generalRow!=null)generalRow.UpdateGeneral();
  }
- static void ShowApps(bool enabled){
-  appsTab=enabled;
-  UI<StackPanel>("mainVolume").Visibility=enabled?Visibility.Collapsed:Visibility.Visible;
-  UI<StackPanel>("generalDetails").Visibility=enabled?Visibility.Collapsed:Visibility.Visible;
+ static void ShowApps(bool enabled,bool microphone=false){
+  appsTab=enabled;micTab=microphone;
+  if(!micTab)LeaveMic();
+  UI<Grid>("micPanel").Visibility=micTab?Visibility.Visible:Visibility.Collapsed;
+  if(micTab||appsTab)PollMic();
+  UI<StackPanel>("mainVolume").Visibility=enabled||micTab?Visibility.Collapsed:Visibility.Visible;
+  UI<StackPanel>("generalDetails").Visibility=enabled||micTab?Visibility.Collapsed:Visibility.Visible;
   UI<Grid>("appVolume").Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
   MixerLabels();
   if(enabled){generalRow.UpdateGeneral();RenderMix(lastSessions,false);PollMixer();}
@@ -128,7 +133,7 @@ partial class Ses {
   PollMixer();
  }
  static void StopMixer(){StopPeakBars();mixTimer.Stop();StopCopies();SaveMix();}
- static void PollMixer(int requested=-1,Dictionary<string,int> targets=null){
+ static void PollMixer(int requested=-1,Dictionary<string,int> targets=null,bool allApps=false){
   if(testing||mixRunning||exiting)return;
   var rules=cfg.AppLevels.Where(x=>cfg.ShareApps==(x.Output=="*")).ToList();
   bool showing=appsTab&&w.IsVisible&&UI<Grid>("appVolume").IsVisible&&w.WindowState!=WindowState.Minimized;
@@ -143,9 +148,9 @@ partial class Ses {
    if(!home)return;
    rules.Clear();copying=false;
   }
-  if(!home&&!floating&&!showing&&!copying&&rules.Count==0){mixer.Reset();return;}
+  if(!allApps&&!home&&!floating&&!showing&&!copying&&rules.Count==0){mixer.Reset();return;}
   string output=ActiveKey;
-  var ids=outputs.Where(x=>x.Online&&(home||showing||floating||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
+  var ids=outputs.Where(x=>x.Online&&(allApps||home||showing||floating||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
    .Concat(new[]{output}).Where(id=>!String.IsNullOrEmpty(id)).Distinct().ToArray();
   mixRunning=true;
   try{
@@ -195,7 +200,9 @@ partial class Ses {
    VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(39,24,43,0)};
   internal readonly Button mute=new Button{Width=36,Height=36,FontSize=16,Margin=new Thickness(0,0,1,0),
    HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
-  internal readonly Button assign=new Button{Width=34,Height=34,FontSize=16,Margin=new Thickness(0,0,42,0),
+  internal readonly Button mic=new Button{Width=34,Height=34,Margin=new Thickness(0,0,41,0),
+   HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+  internal readonly Button assign=new Button{Width=34,Height=34,FontSize=16,Margin=new Thickness(0,0,80,0),
    HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(0)};
   internal readonly MenuItem forget=new MenuItem();
   readonly TextBlock name=new TextBlock{FontSize=13,FontWeight=FontWeights.SemiBold,Margin=new Thickness(44,5,102,0),
@@ -256,6 +263,9 @@ partial class Ses {
     assign.Content="\uE8AB";
     assign.Click+=delegate{OpenRoutePicker(assign,key,title,output);};
     root.Children.Add(assign);
+    mic.Style=(Style)w.FindResource("ico");
+    mic.Click+=delegate{ToggleAppMic(key);};
+    root.Children.Add(mic);
     root.Background=Brushes.Transparent;
     root.ContextMenu=new ContextMenu();
     root.ContextMenu.Items.Add(forget);
@@ -402,7 +412,9 @@ partial class Ses {
    if(!compact){
     bool canAssign=s!=null&&key!="system";
     assign.Visibility=canAssign?Visibility.Visible:Visibility.Collapsed;
-    int pad=canAssign?40:0;
+    mic.Visibility=assign.Visibility;
+    if(canAssign)PaintAppMic(mic,key,label);
+    int pad=canAssign?78:0;
     name.Margin=new Thickness(44,5,102+pad,0);
     amount.Margin=new Thickness(0,5,47+pad,0);
     bar.Margin=new Thickness(39,24,43+pad,0);

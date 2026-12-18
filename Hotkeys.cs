@@ -20,6 +20,7 @@ partial class Ses {
  [DllImport("user32.dll")]
  static extern bool UnregisterHotKey(IntPtr hwnd,int id);
  static readonly string[] commands={"mute","microphone","power","guard","up","down","home","mixer"};
+ static readonly string[] appCommands={"appMute","appUp","appDown","appMic"};
  static readonly Dictionary<int,Shortcut> registered=new Dictionary<int,Shortcut>();
  static HwndSource keySource;
  static int nextShortcut=0x3200;
@@ -34,6 +35,10 @@ partial class Ses {
    case "guard":return T("Ani ses koruması","Peak protection");
    case "up":return T("Sesi artır","Volume up");
    case "down":return T("Sesi azalt","Volume down");
+   case "appMute":return T("Sesi kapat / aç","Mute / unmute audio");
+   case "appUp":return T("Sesi artır","Volume up");
+   case "appDown":return T("Sesi azalt","Volume down");
+   case "appMic":return T("Mikrofonu kapat / aç","Mute / unmute mic");
    case "home":return T("Ana pencereyi aç","Open main window");
    default:return T("Karıştırıcıyı aç","Open mixer");
   }
@@ -67,7 +72,7 @@ partial class Ses {
  static void StartHotkeys(){
   keySource=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
   keySource.AddHook(KeyMessage);
-  foreach(var name in commands){
+  foreach(var name in commands.Concat(appCommands)){
    var s=cfg.Hotkeys.Find(x=>x.Action==name);
    if(s!=null&&RegisterShortcut(s)==0)NotifyKey(CommandName(name)+T(" için tuş kullanılamıyor."," shortcut unavailable."));
   }
@@ -82,14 +87,17 @@ partial class Ses {
   if(msg!=0x0312||!registered.TryGetValue(wp.ToInt32(),out s))return IntPtr.Zero;
   handled=true;
   if(capturing!=null){CaptureKey(s.Modifiers,s.VirtualKey);return IntPtr.Zero;}
-  if(!handlingKey)w.Dispatcher.BeginInvoke(new Action(delegate{RunShortcut(s.Action);}));
+  if(!handlingKey){
+   string target=appCommands.Contains(s.Action)?ForegroundApp():null;
+   w.Dispatcher.BeginInvoke(new Action(delegate{RunShortcut(s.Action,target);}));
+  }
   return IntPtr.Zero;
  }
  static void NotifyKey(string text){
   if(shortcutsTab&&!mouseShortcuts&&w.IsActive)Txt("info").Text=text;
   else if(tray!=null)tray.ShowBalloonTip(1600,"SoundBuff",text,System.Windows.Forms.ToolTipIcon.Info);
  }
- static void RunShortcut(string action){
+ static void RunShortcut(string action,string target=null){
   if(exiting||busy||handlingKey||dragging||AskingToUnmute||capturing!=null)return;
   handlingKey=true;
   try{
@@ -98,12 +106,14 @@ partial class Ses {
     case "mixer":Open();Page(false);ShowApps(true);return;
     case "microphone":
      bool off;
-     try{off=testing?(simulatedMic=!simulatedMic):Master.ToggleMicrophone();}
-     catch{NotifyKey(T("Varsayılan mikrofona erişilemedi.","Default microphone unavailable."));return;}
+     try{off=testing?(simulatedMic=!simulatedMic):Master.Input(cfg.MicId,-1,true).Muted;
+      if(!testing)PollMic();}
+     catch{NotifyKey(T("Seçilen mikrofona erişilemedi.","Selected microphone unavailable."));return;}
      NotifyKey(off?T("Mikrofon kapalı","Microphone muted"):T("Mikrofon açık","Microphone on"));return;
     case "power":TogglePower();NotifyKey(cfg.Paused?PausedText():T("SoundBuff etkin","SoundBuff enabled"));return;
    }
    if(cfg.Paused){NotifyKey(T("SoundBuff pasif.","SoundBuff is paused."));return;}
+   if(appCommands.Contains(action)){AppShortcut(action,target);return;}
    if(action=="mute"){ToggleMute();return;}
    if(action=="up"||action=="down"){Step(action=="up"?cfg.Step:-cfg.Step);return;}
    if(action=="guard"){
@@ -115,7 +125,9 @@ partial class Ses {
    }
   }finally{handlingKey=false;}
  }
- static string KeyHelp(){return T("“Tuş ata”yı seçip tuşlara bas. Kısayollar arka planda da çalışır.",
+ static string KeyHelp(){
+  if(foregroundKeys)return T("Tuşlar öndeki uygulamayı kontrol eder. Mikrofon için ayrı bir sanal giriş bağla.","Keys control the foreground app. Connect a dedicated virtual input for microphone control.");
+  return T("“Tuş ata”yı seçip tuşlara bas. Kısayollar arka planda da çalışır.",
   "Choose Assign and press a shortcut. Shortcuts also work in the background.");}
  static void KeyCaption(Button button,Shortcut s){
   button.Content=new Viewbox{StretchDirection=StretchDirection.DownOnly,Child=new TextBlock{Text=Combo(s),FontSize=12.5}};
@@ -156,7 +168,7 @@ partial class Ses {
   if(next!=null){
    var match=cfg.Hotkeys.Find(x=>x.Modifiers==next.Modifiers&&x.VirtualKey==next.VirtualKey);
    if(match!=null&&match.Action!=action){
-    Txt("info").Text=Combo(next)+T(" zaten atanmış · "," already assigned · ")+CommandName(match.Action);return;
+    Txt("info").Text=Combo(next)+T(" zaten atanmış · "," already assigned · ")+(appCommands.Contains(match.Action)?T("Öndeki uygulama · ","Active app · "):"")+CommandName(match.Action);return;
    }
    if(match!=null&&old!=0){CancelCapture();return;}
    id=RegisterShortcut(next);
@@ -174,7 +186,7 @@ partial class Ses {
  static void KeyboardRows(){
   var list=UI<StackPanel>("rows");
   Txt("info").Text=KeyHelp();
-  foreach(string action in commands){
+  foreach(string action in foregroundKeys?appCommands:commands){
    var s=cfg.Hotkeys.Find(x=>x.Action==action);
    var button=new Button{Width=150,Height=31,Margin=new Thickness(0,0,31,0),Padding=new Thickness(6,0,6,0)};
    KeyCaption(button,s);
@@ -182,7 +194,8 @@ partial class Ses {
    AutomationProperties.SetName(button,CommandName(action)+" · "+Combo(s));
    button.Click+=delegate{BeginCapture(button,action);};
    button.LostKeyboardFocus+=delegate{if(recording==button)CancelCapture();};
-   if(action=="microphone")button.ToolTip=T("Windows varsayılan kayıt aygıtı","Windows default recording device");
+   if(foregroundKeys)button.ToolTip=KeyHelp();
+   if(action=="microphone")button.ToolTip=T("Mikrofon sekmesinde seçilen giriş","Selected microphone input");
    if(s==null)continue;
    var clear=new Button{Content="\uE711",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=11,Width=26,Height=28,
     Background=Brushes.Transparent,Padding=new Thickness(0),Foreground=BrushOf("sub"),HorizontalAlignment=HorizontalAlignment.Right};
