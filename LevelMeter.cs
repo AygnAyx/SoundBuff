@@ -43,10 +43,10 @@ partial class Ses {
    timer.Tick+=delegate{ReadPeak();};
   }
   internal void SetLevel(int raw){
-   // Only the tint follows the displayed gain. Heights always follow live peaks.
    double next=Math.Max(0,DisplayVolume(raw)-100)/400.0;
    if(next==boost)return;
    boost=next;
+   tones=null;
    InvalidateVisual();
   }
   internal void Sync(){
@@ -127,13 +127,26 @@ partial class Ses {
    timer.Stop();endpoint=null;Reset();
    timer.Interval=TimeSpan.FromMilliseconds(32);
   }
-  static SolidColorBrush[] Palette(params string[] colors){
-   return Array.ConvertAll(colors,s=>{
-    var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));b.Freeze();return b;
-   });
+  static Color[] Palette(params string[] colors){
+   return Array.ConvertAll(colors,s=>(Color)ColorConverter.ConvertFromString(s));
   }
-  static readonly SolidColorBrush[] dark=Palette("#68E7CB","#80EAA3","#E0DE71","#FFBA59","#FF736A");
-  static readonly SolidColorBrush[] light=Palette("#008A7D","#15A567","#AC9B11","#E78419","#E23F44");
+  static readonly Color[] dark=Palette("#68E7CB","#80EAA3","#E0DE71","#FFBA59","#FF736A");
+  static readonly Color[] darkBoost=Palette("#12AC96","#23B86F","#B3A32C","#D87522","#D4374F");
+  static readonly Color[] light=Palette("#008A7D","#15A567","#AC9B11","#E78419","#E23F44");
+  static readonly Color[] lightBoost=Palette("#004640","#086035","#665605","#984005","#971428");
+  SolidColorBrush[] tones;
+  bool lightTheme;
+  void UpdateTones(){
+   if(tones!=null&&lightTheme==cfg.Light)return;
+   lightTheme=cfg.Light;
+   var normal=lightTheme?light:dark;
+   var deep=lightTheme?lightBoost:darkBoost;
+   tones=new SolidColorBrush[normal.Length];
+   for(int i=0;i<tones.Length;i++){
+    tones[i]=new SolidColorBrush(Blend(normal[i],deep[i],boost));
+    tones[i].Freeze();
+   }
+  }
   void DrawBlocks(DrawingContext dc,double x,double width,double step,int start,int end,Brush brush,double opacity){
    if(start>=end)return;
    dc.PushOpacity(opacity);
@@ -146,16 +159,18 @@ partial class Ses {
   protected override void OnRender(DrawingContext dc){
    if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<Steps*4)return;
    double width=(ActualWidth+4)/Columns,step=ActualHeight/Steps;
-   var colors=cfg.Light?light:dark;
+   UpdateTones();
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
-    int h=heights[col];
-    var brush=colors[!cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
+    int signal=heights[col];
+    var brush=tones[!cfg.MeterGradient||signal<=4?0:signal<=6?1:signal<=8?2:signal<=10?3:4];
+    // Lift intermediate readings only. Silence stays empty and peaks stay in bounds.
+    int h=signal+(int)Math.Round(boost*signal*(Steps-signal)/Steps);
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
     double x=Math.Round(col*width),blockWidth=Math.Round((col+1)*width)-x-4;
     // Lower contrast under the percentage and the Windows / gain readout.
-    double intensity=(cfg.Light?.10:.12)+.13*side+boost*(.08+.16*side);
-    DrawBlocks(dc,x,blockWidth,step,0,h,brush,intensity);
+    double opacity=(cfg.Light?.14:.17)+.18*side;
+    DrawBlocks(dc,x,blockWidth,step,0,h,brush,opacity);
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
    }
   }
