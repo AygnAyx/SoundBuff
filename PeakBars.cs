@@ -13,7 +13,7 @@ partial class Ses {
   Toggle(T("Yüzen karıştırıcı","Floating mixer"),cfg.FloatMeters,v=>cfg.FloatMeters=v);
   rowGroup="controls";Txt("controlTitle").Text=T("Gösterge görünümü","Meter appearance");
   Toggle(T("Seviyeye göre renklendir","Color by level"),cfg.MeterGradient,v=>cfg.MeterGradient=v);
-  Choice(T("Belirginlik","Opacity"),P(cfg.MeterOpacity),new[]{25,50,75,100},P,v=>cfg.MeterOpacity=v);
+  Choice(T("Belirginlik","Opacity"),PercentText(cfg.MeterOpacity),new[]{25,50,75,100},PercentText,v=>cfg.MeterOpacity=v);
   Func<int,string> thickness=v=>v==1?T("İnce","Thin"):v==3?T("Kalın","Thick"):T("Normal","Normal");
   Choice(T("Çubuk kalınlığı","Bar thickness"),thickness(cfg.MeterThickness),new[]{1,2,3},thickness,v=>cfg.MeterThickness=v);
   Func<int,string> rate=v=>v==0?T("Yavaş","Slow"):v==2?T("Hızlı","Fast"):T("Normal","Normal");

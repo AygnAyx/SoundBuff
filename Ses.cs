@@ -146,7 +146,7 @@ partial class Ses {
   Txt("minText").Text=P(Min);
   Txt("midText").Text=cfg.Integrated&&MaxLevel>100?P(100):"";
   Txt("maxText").Text=MaxLevel==Min?"":P(MaxLevel);
-  ScaleLabel("halfText",50);ScaleLabel("boostText",500);
+  ScaleLabel("halfText",50);ScaleLabel("boostText",550);
  }
  static Color Blend(Color a,Color b,double f){
   return Color.FromRgb((byte)Math.Round(a.R+(b.R-a.R)*f),(byte)Math.Round(a.G+(b.G-a.G)*f),(byte)Math.Round(a.B+(b.B-a.B)*f));

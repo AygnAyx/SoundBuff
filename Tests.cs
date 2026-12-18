@@ -399,7 +399,9 @@ partial class Ses{
   gain.Value=150;
   Assert(MicLevel==550&&micState.Level==100&&Effects().Boost==5.5f,"software gain above hardware ceiling");
   for(int j=0;j<45;j++)micMeter.Sample((float)(.015+.5*Math.Abs(Math.Sin(j*.17))));
-  Shot("micBoost");gain.Value=200;Assert(MicLevel==1000,"mic maximum");
+  Shot("micBoost");gain.Value=200;
+  Assert(MicLevel==1000&&Effects().Boost==10f&&Txt("micMax").Text=="%500"&&Txt("micValue").Text=="%500","mic gain unchanged at display maximum");
+  Shot("micMaximum");
   gain.Value=74;Assert(micState.Level==74&&Effects().Boost==1,"clear software gain");
   cfg.MicGate=cfg.MicNoise=cfg.MicAuto=cfg.MicEcho=cfg.MicCompressor=cfg.MicBoost=false;
   section=Section.App;DrawMic();Assert(gain.Maximum==100,"normal scale");
@@ -573,6 +575,7 @@ partial class Ses{
   generalRow.bar.Value=0;balance();
   Assert(Level==0&&appRows.Values.All(x=>x.Reading==P(0)&&!x.bar.IsEnabled),"zero master");
   generalRow.bar.Value=200;balance();
+  Assert(generalRow.Reading=="%500"&&row.Reading=="%391","mixer display scale");
   Assert(Level==1000&&chrome.Level==755&&vlc.Level==350&&system.Level==20&&Math.Abs(chrome.Raw-.755)<.00001,"restore saved levels");
   generalRow.bar.Value=100;balance();
   Assert(File.ReadAllText(ManagedFile)==baseline&&appRows.Values.All(x=>AppPercent(x.bar.Value)<=100),"back to 100");
@@ -1001,6 +1004,11 @@ partial class Ses{
   WriteBuildIcon();
   w.Opacity=0;w.ShowActivated=false;w.ShowInTaskbar=false;
   Assert(Position(0)==0&&Position(100)==100&&Position(1000)==200,"range");
+  for(int raw=0;raw<=100;raw++)Assert(DisplayVolume(raw)==raw,"Windows scale unchanged");
+  for(int raw=101;raw<=1000;raw++)Assert(DisplayVolume(raw)>=DisplayVolume(raw-1)&&DisplayVolume(raw)<=500,"monotonic display");
+  Assert(DisplayVolume(101)>100&&DisplayVolume(999)<500&&DisplayVolume(550)==300,"boost display boundaries");
+  Assert(Gain(1000)==20&&Gain(500)==13.979&&Percent(20)==1000&&MaxLevel==1000,"unchanged actual gain");
+  cfg.English=true;Assert(P(1000)=="500%"&&P(100)=="100%","English display");cfg.English=false;
   for(int i=0;i<=1000;i++)Assert(At(Position(i))==i,"mapping");
   outputs=Endpoint.Scan().Where(x=>x.Known||x.Online).OrderByDescending(x=>x.Attached).ThenByDescending(x=>x.Online).ToList();
   if(outputs.Count>0)testId=outputs[0].Id;
@@ -1066,13 +1074,15 @@ partial class Ses{
    var preset=Btn("p"+i);preset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Assert(Level==presets[i]&&preset.Content.ToString()==P(Level),"preset "+i);Shot("volume"+Level);
   }
-  Assert(Txt("halfText").Text==P(50)&&Txt("boostText").Text==P(500),"volume scale");
+  Assert(Txt("halfText").Text=="%50"&&Txt("boostText").Text=="%300"&&Txt("maxText").Text=="%500","display scale");
+  Assert(P(250)=="%167"&&P(500)=="%278"&&P(1000)=="%500","preset labels preserve original gains");
   Assert(Btn("minus").ActualWidth==Btn("plus").ActualWidth&&Btn("minus").ActualHeight==44,"main controls symmetric");
   Assert(Enumerable.Range(0,5).All(i=>Math.Abs(Btn("p"+i).ActualWidth-Btn("p0").ActualWidth)<=1&&Btn("p"+i).ActualHeight==36),"preset size consistency");
   Assert(colorLevels.Select(ReadingColor).Distinct().Count()==9,"nine levels");
   foreach(int value in colorLevels){
    ApplyLevel(value,false);
    if(value==1000){
+    Assert(Txt("value").Text=="%500"&&current==20&&slider.Value==200&&VolumeSummary().Contains("%500"),"display maximum keeps +20 dB");
     Shot("maxLevel");
     double end=Txt("value").TranslatePoint(new Point(Txt("value").ActualWidth,0),w).X;
     Assert(end+12<=Btn("plus").TranslatePoint(new Point(),w).X,"four-digit value fits");

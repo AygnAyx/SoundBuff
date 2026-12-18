@@ -68,7 +68,15 @@ partial class Ses {
  static bool floatingTab{get{return section==Section.Floating;}}
  static bool soundTab{get{return section==Section.Sound;}}
  static string T(string tr,string en){return cfg.English?en:tr;}
- static string P(int n){return cfg.English?n+"%":"%"+n;}
+ // Presentation only. Sliders, stored rules, APO dB and PCM multipliers
+ // continue to use the original 0..100..1000 scale.
+ static int DisplayVolume(int raw){
+  if(raw<=100)return raw;
+  if(raw>=1000)return 500;
+  return Math.Max(101,Math.Min(499,100+(int)Math.Round((raw-100)*400.0/900)));
+ }
+ static string PercentText(int value){return cfg.English?value+"%":"%"+value;}
+ static string P(int raw){return PercentText(DisplayVolume(raw));}
  static string TimeLabel(int seconds){return seconds<0?T("Hiç","Never"):seconds==0?T("Hemen","Immediately"):seconds+T(" sn"," sec");}
  static void ReadSettings(){
   try{
@@ -116,7 +124,7 @@ partial class Ses {
  static void Labels(){
   Tip("settings",T("Ayarlar","Settings"));Tip("mini",T("Görev çubuğuna küçült","Minimize to taskbar"));
   Tip("quit",T("Sistem tepsisine gizle","Hide in system tray"));Tip("back",T("Geri","Back"));
-  Tip("minus",T("Azalt","Decrease")+"  −"+cfg.Step);Tip("plus",T("Artır","Increase")+"  +"+cfg.Step);
+  Tip("minus",T("Bir adım azalt","Decrease one step"));Tip("plus",T("Bir adım artır","Increase one step"));
   Txt("levelTitle").Text=T("Genel ses","General volume");
   AutomationProperties.SetName(slider,Txt("levelTitle").Text);
   MixerLabels();
@@ -356,7 +364,7 @@ partial class Ses {
   }
   if(section==Section.Appearance){
    Toggle(T("Açık tema","Light theme"),cfg.Light,v=>cfg.Light=v);
-   Choice(T("Yüzen düğme opaklığı","Dimmed opacity"),P(cfg.Opacity),new[]{25,40,50,60,75},P,v=>cfg.Opacity=v);
+   Choice(T("Yüzen düğme opaklığı","Dimmed opacity"),PercentText(cfg.Opacity),new[]{25,40,50,60,75},PercentText,v=>cfg.Opacity=v);
    var meters=new Button{Content=T("Göstergeler  ›","Meters  ›"),Width=120};
    meters.Click+=delegate{section=Section.Meters;Page(true);};
    Row(T("Canlı ses görünümü","Live signal display"),meters);
@@ -381,7 +389,7 @@ partial class Ses {
     }
     cfg.Limit=v;
    });
-   Choice(T("Ses adımı","Volume step"),P(cfg.Step),new[]{1,2,5,10,20,25,50},P,v=>cfg.Step=v);
+   Choice(T("Ses adımı","Volume step"),PercentText(cfg.Step),new[]{1,2,5,10,20,25,50},PercentText,v=>cfg.Step=v);
    rowGroup="rows";syncRow.ToolTip=cfg.Integrated?T("Orta nokta Windows sesinin %100 olduğu seviyedir. Daha yüksek seviyelerde Equalizer APO devreye girer.","The midpoint sets Windows volume to 100%. Higher levels use Equalizer APO."):T("Yalnızca Equalizer APO kazancı değişir. Windows sesi aynı kalır.","Only Equalizer APO gain changes. Windows volume stays the same.");
   }else{
    Func<int,string> hide=v=>v==0?T("Hiçbir zaman","Never"):v==1?T("Aktifken","When active"):T("Her zaman","Always");
@@ -390,7 +398,7 @@ partial class Ses {
    Choice(T("Konum","Position"),pos(cfg.Manual?1:0),new[]{0,1},pos,v=>cfg.Manual=v==1);
    Choice(T("Soluklaşma","Dim after"),TimeLabel(cfg.Dim),new[]{0,3,5,-1},TimeLabel,v=>cfg.Dim=v);
    Choice(T("Gizlenme","Hide after"),TimeLabel(cfg.Hide),new[]{0,3,5,10,-1},TimeLabel,v=>cfg.Hide=v);
-   Choice(T("Soluk görünüm","Dimmed opacity"),P(cfg.Opacity),new[]{25,40,50,60,75},P,v=>cfg.Opacity=v);
+   Choice(T("Soluk görünüm","Dimmed opacity"),PercentText(cfg.Opacity),new[]{25,40,50,60,75},PercentText,v=>cfg.Opacity=v);
    var reset=new Button{Content=T("Sağ alta taşı","Bottom right")};
    FitFloatingChoice(reset);
    reset.Click+=delegate{Change(delegate{cfg.Positioned=false;});};

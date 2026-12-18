@@ -4,6 +4,10 @@
 
 SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygulama düzeylerini yönetir. Equalizer APO üzerinden ses yükseltme, ekolayzır ve ani ses koruması sunar. Ana pencere, yüzen denetim ve sistem tepsisi aynı ayarları kullanır.
 
+## Yüzde göstergesi
+
+Ses ve mikrofon göstergelerinde %0–100 arası Windows seviyesini izler. Yükseltme aralığı ekranda %100–500 arasına orantılı olarak dağıtılır. En yüksek ayar %500 olarak gösterilir ve +20 dB (10 kat sinyal genliği) kazanca karşılık gelir. Yüzde, çubuktaki konumu gösterir. Önceden kaydedilen seviyeler, hızlı seçimler, adımlar ve uyarı eşikleri aynı kazanç değerlerini kullanır.
+
 ## Uygulama çıkışları
 
 **Uygulamalar** sekmesinde bağlı çıkışların başlığına tıklayarak o aygıtın listesini açıp kapatın. Uygulama önce bir ses oturumu başlatmalıdır. Sistem sesleri ayrı uygulamalar gibi taşınamaz.
@@ -37,7 +41,7 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Gürültü engelleme** sürekli arka plan seslerini azaltır. Azaltma miktarı −10 ile −30 dB arasında seçilebilir. Mikrofon ana ekranındaki anahtar aynı ayarı değiştirir. Satıra tıklayarak ayrıntıları açabilirsiniz.
 - **Gürültü kapısı** sinyal eşiği geçtiğinde açılır. 150 ms bekleyip yumuşak biçimde kapanır. Kelimelerin başı kesiliyorsa eşiği düşürün.
 - **Otomatik ses dengesi** konuşma seviyesini dengeler. **Kompresör** −12 dBFS üzerindeki tepeleri 4:1 oranında sıkıştırır.
-- **Mikrofon yükseltme** açıldığında çubuğun ortası %100, sağ ucu %1000 olur. %100’e kadar Windows seviyesi değişir. Üstünde yalnızca yazılım kazancı artar. Yüksek kazanç seste bozulma oluşturabilir. Özelliği kapatınca ek kazanç sıfırlanır.
+- **Mikrofon yükseltme** açıldığında çubuğun ortası %100, sağ ucu %500 olur. %100’e kadar Windows seviyesi değişir. Üstünde yalnızca yazılım kazancı artar. Yüksek kazanç seste bozulma oluşturabilir. Özelliği kapatınca ek kazanç sıfırlanır.
 - **Yankı engelleme** etkin test veya sanal aktarım sırasında varsayılan çıkışın sesini WASAPI üzerinden referans alır. Bu ses diske yazılmaz. Hoparlörden gelen sesin mikrofondaki etkisini azaltmaya çalışır. Gecikme ve aygıta göre sonuç değişir.
 
 Gürültü engelleme, otomatik dengeleme veya yankı engelleme açıkken konuşma tek kanalda işlenip iki kanala gönderilir. Mikrofon testi için sanal kablo gerekmez.
