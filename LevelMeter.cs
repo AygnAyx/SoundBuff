@@ -22,14 +22,14 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Columns=15,Steps=12,WindowMs=1000,SampleMs=32;
+  const int Columns=15,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
   const double RiseMs=150,FallMs=240;
   // Each column keeps the same loudness rank, never a moving time position.
   static readonly int[] ranks={13,9,11,1,6,3,8,0,7,4,5,2,12,10,14};
   readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
   readonly double[] peaks=new double[Columns+1];
   readonly long[] times=new long[Columns+1];
-  readonly int[] ranked=new int[Columns+1];
+  readonly double[] ranked=new double[Columns+1];
   readonly double[] smoothed=new double[Columns];
   readonly int[] heights=new int[Columns];
   long lastFrame,lastSound;
@@ -50,6 +50,7 @@ partial class Ses {
    if(next==boost)return;
    boost=next;
    tones=null;
+   UpdateHeights();
    InvalidateVisual();
   }
   internal void Sync(){
@@ -112,24 +113,32 @@ partial class Ses {
    }
    for(int i=0;i<peaks.Length;i++){
     double age=(nowMs-times[i])/(double)WindowMs;
-    ranked[i]=age>=1?0:(int)Math.Ceiling(Steps*peaks[i]*(1-age*age));
+    ranked[i]=age>=1?0:Steps*peaks[i]*(1-age*age);
    }
    Array.Sort(ranked);
    visibleSignal=ranked[Columns]>0;
    // Smooth the display without slowing peak sampling or extending the one-second tail.
    double rise=1-Math.Exp(-elapsed/RiseMs),fall=1-Math.Exp(-elapsed/FallMs);
    double ceiling=visibleSignal?Steps*(1-(nowMs-lastSound)/(double)WindowMs):0;
-   bool changed=false;
    for(int col=0;col<Columns;col++){
     double delta=ranked[Columns-ranks[col]]-smoothed[col];
     double change=delta>0?Math.Min(delta*rise,elapsed/50):delta*fall;
     smoothed[col]=Math.Min(ceiling,smoothed[col]+change);
-    // A small dead band keeps adjacent blocks and colors from flickering.
-    if(Math.Abs(smoothed[col]-heights[col])<.7)continue;
-    int h=(int)Math.Round(smoothed[col]);
-    if(h!=heights[col]){heights[col]=h;changed=true;}
    }
-   if(changed)InvalidateVisual();
+   if(UpdateHeights())InvalidateVisual();
+  }
+  bool UpdateHeights(){
+   // Scale the unrounded reading into 12..15 rows. Only loud peaks use the extra space.
+   double scale=1+boost*ExtraSteps/Steps;
+   bool changed=false;
+   for(int col=0;col<Columns;col++){
+    double target=smoothed[col]*scale;
+    // A small dead band keeps adjacent blocks and colors from flickering.
+    if(Math.Abs(target-heights[col])<.7)continue;
+    heights[col]=(int)Math.Round(target);
+    changed=true;
+   }
+   return changed;
   }
   void Reset(){
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
@@ -167,25 +176,24 @@ partial class Ses {
    dc.PushOpacity(opacity);
    for(int j=start;j<end;j++){
     double y=ActualHeight-(j+1)*step;
-    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-2.5),2,2);
+    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-2),2,2);
    }
    dc.Pop();
   }
   protected override void OnRender(DrawingContext dc){
-   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<Steps*4)return;
-   double width=(ActualWidth+4)/Columns,step=ActualHeight/Steps;
+   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<(Steps+ExtraSteps)*4)return;
+   double width=(ActualWidth+4)/Columns,step=ActualHeight/(Steps+ExtraSteps);
    UpdateTones();
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
-    int signal=heights[col];
-    var brush=tones[!cfg.MeterGradient||signal<=4?0:signal<=6?1:signal<=8?2:signal<=10?3:4];
-    // Lift intermediate readings only. Silence stays empty and peaks stay in bounds.
-    int h=signal+(int)Math.Round(boost*signal*(Steps-signal)/Steps);
+    int h=heights[col];
+    var brush=tones[!cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
     double x=Math.Round(col*width),blockWidth=Math.Round((col+1)*width)-x-4;
     // Lower contrast under the percentage and the Windows / gain readout.
     double opacity=(cfg.Light?.14:.17)+.18*side;
     DrawBlocks(dc,x,blockWidth,step,0,h,brush,opacity);
+    // The three upper rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
    }
   }
