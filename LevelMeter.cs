@@ -22,14 +22,17 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Columns=15,Steps=12,WindowMs=1000;
+  const int Columns=15,Steps=12,WindowMs=1000,SampleMs=32;
+  const double RiseMs=150,FallMs=240;
   // Each column keeps the same loudness rank, never a moving time position.
   static readonly int[] ranks={13,9,11,1,6,3,8,0,7,4,5,2,12,10,14};
   readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
   readonly double[] peaks=new double[Columns+1];
   readonly long[] times=new long[Columns+1];
   readonly int[] ranked=new int[Columns+1];
+  readonly double[] smoothed=new double[Columns];
   readonly int[] heights=new int[Columns];
+  long lastFrame,lastSound;
   readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
   IAudioMeterInformation reader;
   string endpoint;
@@ -39,7 +42,7 @@ partial class Ses {
   readonly bool input;
   internal LevelMeter(bool microphone=false){
    input=microphone;
-   timer.Interval=TimeSpan.FromMilliseconds(32);
+   timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
    timer.Tick+=delegate{ReadPeak();};
   }
   internal void SetLevel(int raw){
@@ -78,7 +81,7 @@ partial class Ses {
    try{
     if(reader==null){
      reader=Connect(endpoint);
-     timer.Interval=TimeSpan.FromMilliseconds(32);
+     timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
     }
     float value;reader.GetPeakValue(out value);
     Sample(value,clock.ElapsedMilliseconds);
@@ -100,6 +103,9 @@ partial class Ses {
    int slot=(int)(bucket%peaks.Length);
    double level=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
    if(level==0&&!visibleSignal)return;
+   double elapsed=visibleSignal?Math.Max(0,nowMs-lastFrame):SampleMs;
+   lastFrame=nowMs;
+   if(level>0)lastSound=nowMs;
    if(times[slot]*Columns/WindowMs!=bucket||level>=peaks[slot]){
     times[slot]=nowMs;
     peaks[slot]=level;
@@ -110,9 +116,17 @@ partial class Ses {
    }
    Array.Sort(ranked);
    visibleSignal=ranked[Columns]>0;
+   // Smooth the display without slowing peak sampling or extending the one-second tail.
+   double rise=1-Math.Exp(-elapsed/RiseMs),fall=1-Math.Exp(-elapsed/FallMs);
+   double ceiling=visibleSignal?Steps*(1-(nowMs-lastSound)/(double)WindowMs):0;
    bool changed=false;
    for(int col=0;col<Columns;col++){
-    int h=ranked[Columns-ranks[col]];
+    double delta=ranked[Columns-ranks[col]]-smoothed[col];
+    double change=delta>0?Math.Min(delta*rise,elapsed/50):delta*fall;
+    smoothed[col]=Math.Min(ceiling,smoothed[col]+change);
+    // A small dead band keeps adjacent blocks and colors from flickering.
+    if(Math.Abs(smoothed[col]-heights[col])<.7)continue;
+    int h=(int)Math.Round(smoothed[col]);
     if(h!=heights[col]){heights[col]=h;changed=true;}
    }
    if(changed)InvalidateVisual();
@@ -121,11 +135,12 @@ partial class Ses {
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
    visibleSignal=false;
    Array.Clear(peaks,0,peaks.Length);
+   Array.Clear(smoothed,0,Columns);
    Array.Clear(heights,0,Columns);InvalidateVisual();
   }
   internal void Stop(){
    timer.Stop();endpoint=null;Reset();
-   timer.Interval=TimeSpan.FromMilliseconds(32);
+   timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
   }
   static Color[] Palette(params string[] colors){
    return Array.ConvertAll(colors,s=>(Color)ColorConverter.ConvertFromString(s));
