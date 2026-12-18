@@ -58,8 +58,8 @@ partial class Ses {
    expand=(Button)win.FindName("expand");
    leftMini=(Button)win.FindName("leftMini");
    rightMini=(Button)win.FindName("rightMini");
-   leftMini.Click+=delegate{RunMini(cfg.LeftAction);};
-   rightMini.Click+=delegate{RunMini(cfg.RightAction);};
+   BindMini(leftMini,()=>cfg.LeftAction);
+   BindMini(rightMini,()=>cfg.RightAction);
    less.Click+=delegate{Adjust(-cfg.Step);};
    more.Click+=delegate{Adjust(cfg.Step);};
    expand.Click+=delegate{if(moved)return;if(cfg.Paused)TogglePower();else Open();};
@@ -121,8 +121,25 @@ partial class Ses {
   }
   internal void Start(){timer.Start();}
   internal void Stop(){timer.Stop();if(mixWin!=null)mixWin.Close();source.RemoveHook(Hook);win.Close();}
-  void RunMini(MiniAction action){
+  void BindMini(Button button,Func<MiniAction> assigned){
+   // Keep the first click responsive. Navigate on the second release so
+   // the pointer is no longer pressed when the floating window disappears.
+   bool jump=false;
+   button.PreviewMouseLeftButtonDown+=(sender,e)=>{jump=e.ClickCount==2;};
+   button.Click+=delegate{
+    bool twice=jump;jump=false;
+    RunMini(assigned(),twice);
+   };
+  }
+  void RunMini(MiniAction action,bool twice=false){
    if(!CanFloat||cfg.Paused||busy||!win.IsVisible)return;
+   if(action==MiniAction.Settings||twice&&(action==MiniAction.Device||action==MiniAction.Mixer)){
+    Open();
+    if(action==MiniAction.Device)DeviceSettings(ActiveKey);
+    else if(action==MiniAction.Mixer){Page(false);ShowApps(true);}
+    else{section=Section.App;Page(true);}
+    return;
+   }
    switch(action){
     case MiniAction.Pin:cfg.Manual=!cfg.Manual;break;
     case MiniAction.Mute:ToggleMute();return;
@@ -151,6 +168,8 @@ partial class Ses {
    button.IsEnabled=action!=MiniAction.Mute||master>=0;
    if(action==MiniAction.Pin)hint=cfg.Manual?T("Konumu sabitle","Lock position"):T("Sabitlemeyi kaldır","Unlock position");
    if(action==MiniAction.Mute)hint=MuteLabel();
+   if(action==MiniAction.Device)hint+=T("\nÇift tıkla · Aygıt ayarları","\nDouble-click · Device settings");
+   if(action==MiniAction.Mixer)hint+=T("\nÇift tıkla · Uygulamalar","\nDouble-click · Applications");
    button.ToolTip=hint;
    System.Windows.Automation.AutomationProperties.SetName(button,hint);
    button.Background=BrushOf(action==MiniAction.Exit?"miniExit":warning?"miniMute":selected?"miniActive":"miniFill");
@@ -262,6 +281,7 @@ partial class Ses {
    more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert(Level==110,"more");
    PanelShot("floatActive");
    CheckOutputFlyout(center);
+   CheckMiniNavigation();
    CheckMixer(center,away);
    Assert(win.Width==200&&win.Height==60,"compact panel");
    var surface=(FrameworkElement)win.Content;
@@ -382,6 +402,40 @@ partial class Ses {
    rightMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert(flyout==MiniAction.Device,"device on right");
    cfg.RightAction=MiniAction.Mixer;cfg.LeftAction=MiniAction.Mute;Update();
    Assert(!FlyoutOpen,"close after reassignment");cfg.LeftAction=MiniAction.Device;Update();
+  }
+  void CheckMiniNavigation(){
+   // Feed the WPF click count to the same handlers used by either shortcut.
+   Action<Button,int> click=(button,count)=>{
+    var down=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){
+     RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent};
+    typeof(MouseButtonEventArgs).GetProperty("ClickCount").SetValue(down,count,null);
+    button.RaiseEvent(down);
+    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   };
+   click(leftMini,1);
+   Assert(flyout==MiniAction.Device&&!w.IsVisible,"first click opens output picker");
+   click(leftMini,2);
+   Assert(!FlyoutOpen&&!win.IsVisible&&w.IsVisible&&devicesTab&&UI<StackPanel>("options").IsVisible&&editing==ActiveKey,"jump to device settings");
+   Mini();click(rightMini,1);
+   Assert(MixerOpen&&w.WindowState==WindowState.Minimized,"single click keeps main minimized");
+   click(rightMini,2);
+   Assert(!FlyoutOpen&&!win.IsVisible&&w.WindowState==WindowState.Normal&&appsTab&&UI<Grid>("appVolume").IsVisible,"jump to full mixer");
+   ToTray();cfg.LeftAction=MiniAction.Mixer;cfg.RightAction=MiniAction.Settings;Update();
+   Persist();ReadSettings();
+   Assert(cfg.RightAction==MiniAction.Settings&&rightMini.Content is System.Windows.Shapes.Path,"settings shortcut saved");
+   PanelShot("floatSettingsShortcut");
+   click(leftMini,1);click(leftMini,2);
+   Assert(appsTab&&!FlyoutOpen&&w.IsVisible,"swapped mixer shortcut");
+   ToTray();click(rightMini,1);
+   Assert(section==Section.App&&UI<StackPanel>("options").IsVisible&&!appsTab&&!win.IsVisible,"settings shortcut opens app settings");
+   section=Section.Floating;Page(true);Shot("floatShortcutOptions");
+   Page(false);ToTray();
+   cfg.LeftAction=MiniAction.Mute;cfg.RightAction=MiniAction.Pin;Update();
+   bool muted=Master.Muted,manual=cfg.Manual;
+   click(leftMini,1);click(leftMini,2);
+   click(rightMini,1);click(rightMini,2);
+   Assert(!w.IsVisible&&win.IsVisible&&Master.Muted==muted&&cfg.Manual==manual,"mute and pin stay on floating panel");
+   cfg.LeftAction=MiniAction.Device;cfg.RightAction=MiniAction.Mixer;section=Section.App;Update();
   }
   void CheckMixer(Point center,Point away){
    int hide=cfg.Hide;

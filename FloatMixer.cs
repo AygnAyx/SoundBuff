@@ -28,6 +28,7 @@ partial class Ses {
  static string MiniSymbol(MiniAction action){
   switch(action){
    case MiniAction.Device:return "\uE7F5";
+   case MiniAction.Settings:return "\uE713";
    case MiniAction.Pin:return "\uE718";
    case MiniAction.Mute:return Master.Muted?"\uE74F":"\uE767";
    case MiniAction.Pause:return "\uE769";

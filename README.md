@@ -16,6 +16,10 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.
 - Kopyalama için Windows 20348 veya daha yeni bir sürüm gerekir. Aygıtların gecikmeleri farklı olabilir. Korumalı veya özel moddaki akışların kopyalanması garanti edilmez.
 
+## Yüzen düğme
+
+Ayarlar → Yüzen düğme bölümünden sol ve sağ kısayolu ayrı ayrı seçebilirsiniz. **Aygıt seç** ve **Ses düzeyi karıştırıcısı** tek tıklamayla küçük listeyi açar. Çift tıklamayla aygıt kısayolu **Ayarlar → Aygıtlar** sayfasına, karıştırıcı ise **Uygulamalar** sekmesine götürür. **Ayarlar** kısayolu doğrudan uygulama ayarlarını açar. Sessize alma ve sabitleme pencere açmadan çalışır.
+
 ## Derleme
 
 64 bit Windows, .NET Framework 4.8 ve PowerShell kullanın. Proje klasöründe şu komutu çalıştırın.

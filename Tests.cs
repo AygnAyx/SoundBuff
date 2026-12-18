@@ -119,7 +119,8 @@ partial class Ses{
   var panelFace=(Border)popup.Child;
 
   panelFace.Measure(new Size(400,500));panelFace.Arrange(new Rect(panelFace.DesiredSize));panelFace.UpdateLayout();
-  var list=(StackPanel)panelFace.Child;
+  var scroller=panelFace.Child as ScrollViewer;
+  var list=(StackPanel)(scroller==null?panelFace.Child:scroller.Content);
   Assert(list.Children.Count==values.Length,"all actions present");
   foreach(Button b in list.Children){
    var grid=(Grid)b.Content;

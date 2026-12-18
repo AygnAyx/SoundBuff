@@ -8,7 +8,7 @@ using System.Xml.Serialization;
 using System.Windows.Automation;
 
 public enum FloatRule { Always, WhenPaused, Never }
-public enum MiniAction { Pin, Mute, Device, Mixer, Pause, Hide, Exit, None }
+public enum MiniAction { Pin, Mute, Device, Mixer, Settings, Pause, Hide, Exit, None }
 public class Preferences {
  public FloatRule HideFloating=FloatRule.WhenPaused;
  public int ButtonLayout;
@@ -175,7 +175,8 @@ partial class Ses {
     HorizontalOffset=mini?FloatChoiceWidth-ActionListWidth-7:-7,StaysOpen=false,AllowsTransparency=true};
    // Long lists can extend beyond the working area when opened near the screen edge.
    FrameworkElement choices=items;
-   if(values.Length>8){
+   bool scroll=mini?(FloatChoiceHeight+2)*values.Length+12>SystemParameters.WorkArea.Height*.55:values.Length>8;
+   if(scroll){
     choices=new ScrollViewer{Content=items,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
       HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Min((FloatChoiceHeight+2)*7,SystemParameters.WorkArea.Height*.55)};
     pop.HorizontalOffset-=SystemParameters.VerticalScrollBarWidth;
@@ -190,7 +191,7 @@ partial class Ses {
     if(!mini)b.Width=opener.Width;
     AutomationProperties.SetName(b,format(n));
     Pick(b,format(n)==shown);
-    if(values.Length>8&&format(n)==shown)b.Loaded+=delegate{b.BringIntoView();};
+    if(scroll&&format(n)==shown)b.Loaded+=delegate{b.BringIntoView();};
     b.Click+=delegate{pop.IsOpen=false;Change(delegate{set(n);});};
     items.Children.Add(b);
    }
@@ -202,6 +203,7 @@ partial class Ses {
    case MiniAction.Mute:return T("Sessize al","Mute");
    case MiniAction.Device:return T("Aygıt seç","Select output");
    case MiniAction.Mixer:return T("Ses düzeyi karıştırıcısı","Volume mixer");
+   case MiniAction.Settings:return T("Ayarlar","Settings");
    case MiniAction.Pause:return T("Pasife al","Pause");
    case MiniAction.Hide:return T("Yüzen butonu kapat","Hide floating button");
    case MiniAction.Exit:return T("Uygulamayı kapat","Quit application");
