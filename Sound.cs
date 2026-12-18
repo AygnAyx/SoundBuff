@@ -147,7 +147,7 @@ partial class Ses {
    var box=new StackPanel();
    eqNumbers[i]=new TextBlock{TextAlignment=TextAlignment.Center,Height=16,FontSize=11.5,FontWeight=FontWeights.SemiBold};
    var bar=eqBars[i]=new Slider{Minimum=-6,Maximum=6,SmallChange=1,LargeChange=2,TickFrequency=1,
-    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=53,
+    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=50,
     Template=(ControlTemplate)w.FindResource("eqSlider"),Cursor=Cursors.Hand};
    AutomationProperties.SetName(bar,frequencies[i]+" Hz");
    bar.PreviewMouseLeftButtonDown+=delegate{movingBand=bar;dragProfile=SoundProfile;};
@@ -160,7 +160,7 @@ partial class Ses {
     if(movingBand==null)WriteBand(i,SoundProfile);
    };
    var hz=new TextBlock{Text=new[]{"63","160","400","1k","2.5k","6.3k","16k"}[i],
-    TextAlignment=TextAlignment.Center,FontSize=11.5,Height=17};
+    TextAlignment=TextAlignment.Center,FontSize=11.5,Height=16};
    hz.SetResourceReference(TextBlock.ForegroundProperty,"sub");
    box.Children.Add(eqNumbers[i]);box.Children.Add(bar);box.Children.Add(hz);
    UI<UniformGrid>("bands").Children.Add(box);

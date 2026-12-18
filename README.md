@@ -16,9 +16,20 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.
 - Kopyalama için Windows 20348 veya daha yeni bir sürüm gerekir. Aygıtların gecikmeleri farklı olabilir. Korumalı veya özel moddaki akışların kopyalanması garanti edilmez.
 
+## Klavye kısayolları
+
+**Ayarlar → Kısayollar → Klavye** bölümünde bir işlem için **Tuş ata** seçeneğine tıklayın. Ctrl veya Alt ile bir tuşa basın. Shift de ekleyebilirsiniz. İşlev tuşları tek başına kullanılabilir. F12 Windows için ayrılmıştır. Esc ile iptal edin. Atamayı kaldırmak için yanındaki × düğmesini kullanın.
+
+Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa da seçtiğiniz tuşlar Windows genelinde çalışır. Çakışma durumunda farklı bir birleşim seçin. Windows kayıt sırasında yeni birleşimi reddederse eski atama korunur.
+
+- Ses açma, kısma ve sessize alma varsayılan ses çıkışını kullanır. Ses adımı ve sınırları **Ses düzeyi** sekmesinden ayarlanır.
+- Mikrofon kısayolu Windows’un varsayılan kayıt aygıtının sessiz durumunu değiştirir. Mikrofon kaydı başlatmaz.
+- Ani ses koruması, etkin çıkışın geçerli profilini kullanır. SoundBuff pasifken ses düzeyi ve koruma kısayolları devre dışıdır.
+- SoundBuff’ı etkinleştirme, duraklatma, ana pencereyi ve karıştırıcıyı açma işlemlerine de tuş atayabilirsiniz.
+
 ## Yüzen düğme
 
-**Ayarlar → Yüzen düğme** bölümünde sol ve sağ kısayolların tek tık görevini ve çift tık hedefini ayrı ayrı seçebilirsiniz. Çift tık menüsünden **Yok** seçerseniz pencereye geçiş kapanır. **Otomatik** seçildiğinde aygıt düğmesi Aygıtlar sayfasını, karıştırıcı Uygulamalar sekmesini açar. Sessize alma ve sabitleme varsayılan olarak pencere açmaz. Kısayola özel bir sekme atarsanız uygulamayı kapatma gibi işlemler çift tıklama süresi dolduğunda gerçekleşir.
+**Ayarlar → Kısayollar → Yüzen düğme** bölümünde sol ve sağ kısayolların tek tık görevini ve çift tık hedefini ayrı ayrı seçebilirsiniz. Çift tık menüsünden **Yok** seçerseniz pencereye geçiş kapanır. **Otomatik** seçildiğinde aygıt düğmesi Aygıtlar sayfasını, karıştırıcı Uygulamalar sekmesini açar. Sessize alma ve sabitleme varsayılan olarak pencere açmaz. Kısayola özel bir sekme atarsanız uygulamayı kapatma gibi işlemler çift tıklama süresi dolduğunda gerçekleşir.
 
 ## Canlı ses göstergesi
 

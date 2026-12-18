@@ -278,33 +278,47 @@
 </StackPanel></ScrollViewer>
 <StackPanel Name="options" Grid.Row="1" Visibility="Collapsed" Margin="0,14,0,0">
  <Grid Height="36"><Button Name="back" HorizontalAlignment="Left" Style="{StaticResource ico}" Content="&#xE72B;"/><TextBlock Name="setTitle" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="44,0,0,0"/>
-  <Button Name="meterTab" Width="126" HorizontalAlignment="Right" Height="32" Padding="0"><StackPanel Width="93" Orientation="Horizontal">
-   <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D9;" FontSize="14" VerticalAlignment="Center"/>
-   <TextBlock Name="meterLabel" Margin="7,0,0,0" VerticalAlignment="Center"/>
-  </StackPanel></Button>
  </Grid>
- <Border Background="{DynamicResource card}" CornerRadius="13" Padding="2,4" Height="42" Margin="0,12,0,12">
- <UniformGrid Rows="1">
-  <Button Name="appTab" Margin="2,0" Padding="2,0"/>
-  <Button Name="soundTab" Margin="2,0" Padding="2,0"/>
-  <Button Name="floatTab" Margin="2,0" Padding="2,0"/>
-  <Button Name="devicesTab" Margin="2,0" Padding="2,0"/>
- </UniformGrid></Border>
- <ScrollViewer Name="settingsBody" Height="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+ <Border Background="{DynamicResource card}" CornerRadius="13" Padding="3,0" Height="80" Margin="0,10,0,12">
+  <Grid>
+   <Border Background="{DynamicResource edge}" Height="1" Opacity=".7" Margin="8,0" IsHitTestVisible="False"/>
+   <UniformGrid Rows="2" Columns="4">
+    <UniformGrid.Resources>
+     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{DynamicResource sub}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+       <Grid Background="Transparent">
+        <Border x:Name="hoverArea" Margin="2,3" CornerRadius="8"/>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Border x:Name="underline" Height="3" Width="66" VerticalAlignment="Bottom" CornerRadius="1.5"/>
+       </Grid>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hoverArea" Property="Background" Value="{DynamicResource chip}"/></Trigger>
+        <Trigger Property="Tag" Value="selectedTab"><Setter TargetName="underline" Property="Background" Value="{DynamicResource accent}"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style>
+    </UniformGrid.Resources>
+    <Button Name="appTab"/><Button Name="appearanceTab"/><Button Name="volumeTab"/><Button Name="soundTab"/>
+    <Button Name="devicesTab"/><Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/>
+   </UniformGrid>
+  </Grid>
+ </Border>
+ <ScrollViewer Name="settingsBody" Height="444" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
  <Grid Name="soundCards" Visibility="Collapsed" MinHeight="{Binding Height, ElementName=settingsBody}">
   <Grid.Resources>
    <Style x:Key="soundCard" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource card}"/>
     <Setter Property="CornerRadius" Value="16"/>
-    <Setter Property="Padding" Value="16,6"/>
+    <Setter Property="Padding" Value="16,4"/>
    </Style>
    <Style x:Key="soundDivider" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource edge}"/>
     <Setter Property="Height" Value="1"/>
-    <Setter Property="Margin" Value="0,4"/>
+    <Setter Property="Margin" Value="0,2"/>
    </Style>
    <Style x:Key="channelRow" TargetType="Grid">
-    <Setter Property="Height" Value="28"/>
+    <Setter Property="Height" Value="26"/>
    </Style>
   </Grid.Resources>
   <Grid.RowDefinitions>
@@ -316,7 +330,7 @@
   </Grid.RowDefinitions>
  <Border Name="guardPanel" Grid.Row="0" Style="{StaticResource soundCard}">
   <StackPanel>
-   <Grid Height="40">
+   <Grid Height="38">
     <StackPanel VerticalAlignment="Center" Margin="0,0,60,0">
      <TextBlock Name="guardTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource accent}"/>
      <TextBlock Name="guardTarget" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource sub}" TextTrimming="CharacterEllipsis"/>
@@ -328,8 +342,8 @@
     <TextBlock Name="guardLabel" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
     <Button Name="guardSelect" HorizontalAlignment="Right" Width="136" Padding="6,0" Height="32"/>
    </Grid>
-   <TextBlock Name="guardHint" Margin="0,6,0,0" Foreground="{DynamicResource sub}" FontSize="12"/>
-   <Grid Name="guardManual" Margin="0,6,0,0" Visibility="Collapsed"/>
+   <TextBlock Name="guardHint" Margin="0,2,0,0" Foreground="{DynamicResource sub}" FontSize="12"/>
+   <Grid Name="guardManual" Margin="0,2,0,0" Visibility="Collapsed"/>
   </StackPanel>
  </Border>
  <Border Name="eqPanel" Grid.Row="2" Style="{StaticResource soundCard}">
@@ -342,7 +356,7 @@
     <CheckBox Name="enhanceOn" HorizontalAlignment="Right" VerticalAlignment="Center"/>
    </Grid>
    <StackPanel Name="eqDetails">
-   <Border Height="1" Background="{DynamicResource edge}" Margin="0,4"/>
+   <Border Height="1" Background="{DynamicResource edge}" Margin="0,2"/>
    <Grid Height="32">
     <TextBlock Name="presetLabel" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
     <Button Name="presetSelect" HorizontalAlignment="Right" Width="136" Padding="6,0" Height="32"/>
@@ -351,13 +365,13 @@
     <TextBlock Name="eqLabel" VerticalAlignment="Center" FontSize="13" FontWeight="Medium"/>
     <Button Name="resetBands" HorizontalAlignment="Right" Padding="8,1" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" FontSize="12" Height="24"/>
    </Grid>
-   <UniformGrid Name="bands" Rows="1" Height="86" Margin="-6,0"/>
+   <UniformGrid Name="bands" Rows="1" Height="82" Margin="-6,0"/>
    </StackPanel>
   </StackPanel>
  </Border>
  <Border Name="balancePanel" Grid.Row="4" Style="{StaticResource soundCard}">
   <StackPanel>
-   <Grid Height="41">
+   <Grid Height="40">
     <StackPanel VerticalAlignment="Center" Margin="0,0,154,0">
      <StackPanel Orientation="Horizontal"><TextBlock Name="balanceTitle" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource accent}"/>
     <Button Name="resetBalance" HorizontalAlignment="Left" Height="22" Margin="10,0,0,0" FontSize="12" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" Padding="4,0"/></StackPanel>
@@ -426,9 +440,12 @@
    </StackPanel>
   </Grid></Border>
  </StackPanel>
+ <Border Name="shortcutMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
+  <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="mouseMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
+ </Border>
  <Border Name="floatPreview" Background="{DynamicResource card}" Padding="0,10" Margin="0,0,0,10" CornerRadius="16" Visibility="Collapsed"/>
  <Border Name="standardPanel" Background="{DynamicResource card}" CornerRadius="16" Padding="16,4"><StackPanel Name="rows"/></Border>
- <Border Name="controlCard" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Margin="0,8,0,0" Padding="16,5">
+ <Border Name="controlCard" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Margin="0,12,0,0" Padding="16,5">
   <StackPanel><TextBlock Name="controlTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,4" Foreground="{DynamicResource accent}"/><StackPanel Name="controls"/></StackPanel>
  </Border>
  <Border Name="updatesPanel" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Padding="16,5" Margin="0,8,0,0">

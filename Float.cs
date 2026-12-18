@@ -179,7 +179,7 @@ partial class Ses {
     default:return;
    }
    Persist();Update();
-   if(floatingTab&&UI<StackPanel>("options").IsVisible)Rows();
+   if(showFloatPreview&&UI<StackPanel>("options").IsVisible)Rows();
   }
   void MiniButton(Button button,MiniAction action){
    bool hidden=cfg.Paused||action==MiniAction.None;

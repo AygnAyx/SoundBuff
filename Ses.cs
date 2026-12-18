@@ -273,7 +273,7 @@ partial class Ses {
    }
    Preview(Level);
    meter.Sync();
-   if(panel!=null){panel.Update();if(floatingTab&&UI<Border>("floatPreview").IsVisible)PreviewFloating();}
+   if(panel!=null){panel.Update();if(showFloatPreview&&UI<Border>("floatPreview").IsVisible)PreviewFloating();}
    if(quick!=null&&quick.IsVisible)UpdateQuick();
    if(tray!=null)tray.Text="SoundBuff   "+VolumeSummary();
   }finally{sync=false;}
@@ -310,7 +310,7 @@ partial class Ses {
  static bool FloatAllowed{get{return cfg.HideFloating==FloatRule.Never||cfg.HideFloating==FloatRule.WhenPaused&&!cfg.Paused;}}
  static bool CanFloat{get{return !AskingToUnmute&&FloatAllowed&&!exiting&&!menuOpen&&(!w.IsVisible||w.WindowState==WindowState.Minimized||!w.IsActive);}}
  static void Mini(){w.WindowState=WindowState.Minimized;}
- static void ToTray(){EndPrompt();w.Hide();ResetMixerView();if(!exiting)panel.Reveal();}
+ static void ToTray(){CancelCapture();EndPrompt();w.Hide();ResetMixerView();if(!exiting)panel.Reveal();}
  static void Quit(){exiting=true;CloseQuick();w.Close();}
  static void Step(int delta){if(!busy){Refresh(false);ApplyLevel(Level+delta,false);}}
  static void ApplyLevel(int n,bool gainOnly){
@@ -391,16 +391,23 @@ partial class Ses {
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
   Btn("back").Click+=delegate{Page(false);};
+  Btn("appearanceTab").Click+=delegate{section=Section.Appearance;Page(true);};
+  Btn("volumeTab").Click+=delegate{section=Section.Volume;Page(true);};
+  Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;mouseShortcuts=false;Page(true);};
+  Btn("keyboardMode").Click+=delegate{mouseShortcuts=false;Rows();};
+  Btn("mouseMode").Click+=delegate{mouseShortcuts=true;Rows();};
   Btn("meterTab").Click+=delegate{section=Section.Meters;Page(true);};
   Btn("appTab").Click+=delegate{section=Section.App;Page(true);};
   Btn("soundTab").Click+=delegate{SoundPage(null);};
   Btn("floatTab").Click+=delegate{section=Section.Floating;Page(true);};
   w.PreviewKeyDown+=(s,e)=>{
+   if(HandleCapture(e))return;
    if(e.Key!=System.Windows.Input.Key.Escape||e.OriginalSource is TextBox)return;
    if(AskingToUnmute)EndPrompt();else Page(UI<Grid>("management").IsVisible);e.Handled=true;
   };
-  w.StateChanged+=delegate{if(exiting)return;if(w.WindowState==WindowState.Minimized){EndPrompt();RestoreHome();panel.Reveal();}else panel.Dismiss();};
-  w.Closed+=delegate{StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
+  w.StateChanged+=delegate{if(exiting)return;if(w.WindowState==WindowState.Minimized){CancelCapture();EndPrompt();RestoreHome();panel.Reveal();}else panel.Dismiss();};
+  w.Deactivated+=delegate{CancelCapture();};
+  w.Closed+=delegate{StopHotkeys();StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
   slider.SizeChanged+=delegate{PaintVolume(At(slider.Value));UpdateScale();};
   slider.PreviewMouseLeftButtonDown+=delegate{dragging=true;};
   slider.ValueChanged+=delegate{if(sync)return;if(dragging)Preview(At(slider.Value));else ApplyLevel(At(slider.Value),false);};
@@ -475,7 +482,7 @@ partial class Ses {
    w.Activated+=delegate{panel.Dismiss();Refresh(false);Discover();if(startWithWindows!=null&&startWithWindows.IsVisible)ReadStartup();};
    if(testing){Tests();return;}
    listener=System.Threading.ThreadPool.RegisterWaitForSingleObject(showEvent,delegate(object state,bool timed){w.Dispatcher.BeginInvoke(new Action(Open));},null,-1,false);
-   Tray();panel.Start();
+   Tray();StartHotkeys();panel.Start();
    if(!cfg.SetupDone||args.Contains("--setup"))Choose();
    else if(args.Contains("--startup"))new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
    else {

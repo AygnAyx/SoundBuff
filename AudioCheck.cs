@@ -76,11 +76,19 @@ public class Master{
    return new[]{left*100,right*100};
   });
  }
- static T WithEndpoint<T>(string expected,string output,Func<EndpointVolume,string,T> action){
+ internal static bool ToggleMicrophone(){
+  return WithEndpoint(null,null,delegate(EndpointVolume ep,string id){
+   bool before,after;Guid context=Guid.Empty;
+   ep.GetMute(out before);ep.SetMute(!before,ref context);ep.GetMute(out after);
+   if(after==before)throw new InvalidOperationException();
+   return after;
+  },1);
+ }
+ static T WithEndpoint<T>(string expected,string output,Func<EndpointVolume,string,T> action,int flow=0){
   Devices list=null;Device d=null;object obj=null;
   try{
    list=(Devices)new Enumerator();
-   if(output==null)list.GetDefaultAudioEndpoint(0,1,out d);else list.GetDevice(output,out d);
+   if(output==null)list.GetDefaultAudioEndpoint(flow,1,out d);else list.GetDevice(output,out d);
    string id;d.GetId(out id);
    if(expected!=null&&expected!=id)throw new InvalidOperationException("Audio device changed");
    Guid iid=typeof(EndpointVolume).GUID;

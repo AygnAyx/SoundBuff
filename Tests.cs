@@ -99,7 +99,16 @@ partial class Ses{
   var rows=UI<StackPanel>("rows");
   w.UpdateLayout();
   var buttons=rows.Children.OfType<Grid>().SelectMany(r=>r.Children.OfType<Button>()).ToArray();
-  Assert(buttons.Length==10&&buttons.All(b=>b.ActualWidth==FloatChoiceWidth&&b.ActualHeight==FloatChoiceHeight),"compact floating choices");
+  var editor=UI<ScrollViewer>("settingsBody");
+  Assert(editor.ScrollableHeight<1,"floating settings fit");
+  Assert(buttons.Length==7&&buttons.All(b=>b.ActualWidth==FloatChoiceWidth&&b.ActualHeight==FloatChoiceHeight),"floating choices fit");
+  Btn("shortcutsTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Shot(fileName+"Keys");
+  Assert(editor.ScrollableHeight<1,"keyboard settings fit in both languages");
+  Btn("mouseMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Shot(fileName+"Mouse");
+  buttons=rows.Children.OfType<Grid>().SelectMany(r=>r.Children.OfType<Button>()).ToArray();
+  Assert(buttons.Length==4&&buttons.All(b=>b.ActualWidth==FloatChoiceWidth&&b.ActualHeight==FloatChoiceHeight),"compact floating choices");
   foreach(Grid row in rows.Children){
    var controls=row.Children.OfType<Button>().ToArray();
    if(controls.Length==0)continue;
@@ -118,7 +127,7 @@ partial class Ses{
   var last=(Button)((StackPanel)capList.Content).Children[limits.Length-1];
   Assert(last.TranslatePoint(new Point(0,last.ActualHeight),capList).Y<=capList.ActualHeight+1&&last.ActualWidth>=FloatChoiceWidth,"last limit fits");
   var values=(MiniAction[])Enum.GetValues(typeof(MiniAction));
-  var popup=ChoicePopup(buttons[8],ActionLabel(MiniAction.Mixer),Array.ConvertAll(values,x=>(int)x),v=>ActionLabel((MiniAction)v),v=>{},true,true);
+  var popup=ChoicePopup(buttons[2],ActionLabel(MiniAction.Mixer),Array.ConvertAll(values,x=>(int)x),v=>ActionLabel((MiniAction)v),v=>{},true,true);
   var panelFace=(Border)popup.Child;
 
   panelFace.Measure(new Size(400,500));panelFace.Arrange(new Rect(panelFace.DesiredSize));panelFace.UpdateLayout();
@@ -159,7 +168,10 @@ partial class Ses{
  }
  static void CheckAppOptions(){
   Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"app options fit");
+  Btn("appearanceTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("appearance");
+  Btn("volumeTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("volumeOptions");
   Assert(UI<StackPanel>("controls").ActualHeight>=170,"volume controls laid out");
+  Btn("appTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));w.UpdateLayout();
   Assert(UI<Border>("updatesPanel").IsVisible&&startWithWindows.IsVisible,"application controls");
   Assert(StartupLink.StartsWith(dir)&&!StartupState(),"isolated startup");
   startWithWindows.IsChecked=true;
@@ -172,7 +184,7 @@ partial class Ses{
   Assert(UpdateFeed("file:///C:/Temp/x")==null&&UpdateFeed("https://user:secret@example.com/")==null,"reject local files and credentials");
   var feed=UpdateFeed("https://github.com/example/SoundBuff/releases");
   using(var client=new HttpClient(new ReleaseResponse()))Assert(FetchRelease(feed,client).GetAwaiter().GetResult()>appVersion,"version parser");
-  CheckOutputPriority();
+  CheckOutputPriority();CheckKeys();
   Btn("meterTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("meterOptions");
   Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1&&section==Section.Meters,"meter settings fit");
   Assert(ProcessAudio.Peak(new short[]{-32768,220,0},3)==32768,"copy meter supports signed minimum");
@@ -182,6 +194,39 @@ partial class Ses{
   generalRow.UpdateGeneral();Assert(generalRow.signal.Visibility==Visibility.Collapsed,"disable application meters");
   cfg.AppMeters=true;cfg.MeterSpeed=1;cfg.MeterThickness=2;cfg.MeterOpacity=100;cfg.MeterGradient=true;
   Persist();section=Section.App;Rows();
+ }
+ static void CheckKeys(){
+  Btn("shortcutsTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("keys");
+  Assert(shortcutsTab&&!mouseShortcuts&&UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"keyboard settings fit");
+  var rows=UI<StackPanel>("rows");
+  Func<int,Button> assign=i=>((Grid)rows.Children[i]).Children.OfType<Button>().First();
+  Assert(rows.Children.Count==commands.Length&&cfg.Hotkeys.Count==0,"unassigned shortcuts by default");
+  assign(0).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(0,65);
+  Assert(cfg.Hotkeys.Count==0&&capturing=="mute","reject plain letter");
+  CaptureKey(2,123);Assert(cfg.Hotkeys.Count==0,"reject F12");
+  CaptureKey(6,77);Assert(cfg.Hotkeys.Count==1&&registered.Count==1,"assign output mute");
+  assign(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(6,77);
+  Assert(capturing=="microphone"&&cfg.Hotkeys.Count==1,"duplicate shortcut not accepted");
+  CaptureKey(6,68);
+  assign(2).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(3,80);
+  assign(3).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(6,71);
+  ReadSettings();Rows();Shot("keysAssigned");
+  Assert(cfg.Hotkeys.Count==4&&cfg.Hotkeys[0].VirtualKey==77,"keyboard assignments persist");
+  assign(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(6,78);
+  Assert(registered.Count==4&&!registered.Values.Any(x=>x.VirtualKey==68),"replace previously registered key");
+  assign(0).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CancelCapture();
+  Assert(capturing==null&&cfg.Hotkeys.Count==4,"cancel keeps binding");
+  bool handled=false;
+  var muteId=registered.Single(pair=>pair.Value.Action=="mute").Key;
+  assign(2).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  KeyMessage(IntPtr.Zero,0x0312,new IntPtr(muteId),IntPtr.Zero,ref handled);
+  Assert(handled&&capturing=="power"&&cfg.Hotkeys.Count==4,"registered chord during assignment is a conflict, not a command");
+  CancelCapture();
+  RunShortcut("microphone");Assert(simulatedMic,"microphone muted in simulation");
+  RunShortcut("microphone");Assert(!simulatedMic,"microphone restored in simulation");
+  foreach(string action in commands)if(cfg.Hotkeys.Any(x=>x.Action==action))AssignKey(action,null);
+  Assert(registered.Count==0&&cfg.Hotkeys.Count==0,"remove and unregister");
+  Btn("appTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  }
  static void CheckOutputPriority(){
   var saved=outputs;var user=cfg;
@@ -519,6 +564,16 @@ partial class Ses{
   Assert(UI<ScrollViewer>("home").IsVisible,"switch stays on home");
   Assert(ActiveProfile.Guard&&toggle.IsChecked==true&&Txt("homeGuardProfile").Text==GuardName(0),"home switch enables settings");
   ApplyLevel(100,false);Shot("guardHome");CheckWindowFit();
+  RunShortcut("mute");Assert(Master.Muted,"keyboard mute");
+  RunShortcut("mute");Assert(!Master.Muted,"keyboard unmute");
+  RunShortcut("down");Assert(Level==100-cfg.Step,"keyboard step down");
+  RunShortcut("up");Assert(Level==100,"keyboard step up");
+  RunShortcut("power");Assert(cfg.Paused,"keyboard pause");
+  RunShortcut("power");Assert(!cfg.Paused,"keyboard resume");
+  RunShortcut("guard");Assert(!ActiveProfile.Guard,"keyboard disable protection");
+  RunShortcut("guard");Assert(ActiveProfile.Guard,"keyboard enable protection");
+  RunShortcut("mixer");Assert(appsTab,"keyboard opens mixer");
+  RunShortcut("home");Assert(!appsTab,"keyboard opens general");
   CheckLevelMeter();
   CheckApps();CheckRouting();
   shortcut.IsChecked=false;shortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

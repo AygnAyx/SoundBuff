@@ -22,6 +22,8 @@ public class Preferences {
  public int CommonLevel=-1;
  public bool SharedSettings;
  public bool ShareApps;
+ public System.Collections.Generic.List<Shortcut> Hotkeys=new System.Collections.Generic.List<Shortcut>();
+ public bool ShouldSerializeHotkeys(){return Hotkeys.Count>0;}
  public bool HomeMeter=true,AppMeters=true,FloatMeters=true,MeterGradient=true;
  public int MeterThickness=2,MeterSpeed=1,MeterOpacity=100;
  public System.Collections.Generic.List<string> MixerMuted=new System.Collections.Generic.List<string>();
@@ -40,7 +42,10 @@ public class Preferences {
 partial class Ses {
  static Preferences cfg=new Preferences();
  static string prefs;
- enum Section { App, Sound, Floating, Devices, Meters }
+ enum Section { App, Appearance, Volume, Sound, Devices, Meters, Floating, Shortcuts }
+ static bool mouseShortcuts;
+ static bool shortcutsTab{get{return section==Section.Shortcuts;}}
+ static bool showFloatPreview{get{return floatingTab||shortcutsTab&&mouseShortcuts;}}
  static Section section;
  static bool devicesTab{get{return section==Section.Devices;}}
  static bool floatingTab{get{return section==Section.Floating;}}
@@ -109,15 +114,20 @@ partial class Ses {
   Txt("scanHelp").Text=T("Kaldırma işlemi yalnızca bu listeyi etkiler. Ayarlar korunur. Aygıtı geri ekleyebilir veya Windows’ta varsayılan çıkış olarak seçebilirsin.","Removed devices stay in Windows and keep their settings. Use Restore or select the device as the default output in Windows to add it back.");
   Btn("devicesTab").Content=T("Aygıtlar","Devices");
   Txt("setTitle").Text=T("Ayarlar","Settings");
-  Txt("meterLabel").Text=T("Göstergeler","Meters");
+  Btn("meterTab").Content=T("Göstergeler","Meters");
+  Btn("appearanceTab").Content=T("Görünüm","Appearance");
+  Btn("volumeTab").Content=T("Ses düzeyi","Volume");
+  Btn("shortcutsTab").Content=T("Kısayollar","Shortcuts");
+  Btn("keyboardMode").Content=T("Klavye","Keyboard");
+  Btn("mouseMode").Content=T("Yüzen düğme","Floating button");
   Btn("appTab").Content=T("Uygulama","Application");
-  Btn("soundTab").Content=T("Ses","Sound");
+  Btn("soundTab").Content=T("Ses işleme","Processing");
   Btn("floatTab").Content=T("Yüzen düğme","Floating");
  }
  static string rowGroup="rows";
  static void Row(string name,Control c){
   var rows=UI<StackPanel>(rowGroup);
-  Grid row=new Grid{Height=devicesTab||floatingTab?40:section==Section.Meters?48:42};
+  Grid row=new Grid{Height=devicesTab?36:shortcutsTab||section==Section.Meters?40:48};
   if(rows.Children.Count>0)row.Children.Add(new Border{Height=1,Background=BrushOf("edge"),VerticalAlignment=VerticalAlignment.Top});
   row.Children.Add(new TextBlock{Text=name,FontSize=13,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium});
   c.HorizontalAlignment=HorizontalAlignment.Right;c.VerticalAlignment=VerticalAlignment.Center;
@@ -170,7 +180,7 @@ partial class Ses {
   Row(name,ChoiceButton(shown,values,format,set,action));
  }
  static Button ChoiceButton(string shown,int[] values,Func<int,string> format,Action<int> set,MiniAction? action=null){
-  bool floating=floatingTab&&!devicesTab;
+  bool floating=showFloatPreview;
   var opener=new Button{Content=FloatingChoiceFace(shown,true,action)};
   FitFloatingChoice(opener);
   if(action.HasValue)opener.ToolTip=shown;
@@ -274,34 +284,62 @@ partial class Ses {
   if(panel!=null)panel.CreatePreview(UI<Border>("floatPreview"));
  }
  static void Rows(){
-  Pick(Btn("meterTab"),section==Section.Meters);
-  Pick(Btn("appTab"),section==Section.App);Pick(Btn("soundTab"),soundTab);Pick(Btn("floatTab"),floatingTab&&!devicesTab);Pick(Btn("devicesTab"),devicesTab);
+  CancelCapture();
+  string[] tabs={"appTab","appearanceTab","volumeTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab"};
+  for(int i=0;i<tabs.Length;i++){
+   var tab=Btn(tabs[i]);bool selected=(int)section==i;
+   tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
+  }
+  UI<Border>("shortcutMenu").Visibility=shortcutsTab?Visibility.Visible:Visibility.Collapsed;
+  Pick(Btn("keyboardMode"),!mouseShortcuts);Pick(Btn("mouseMode"),mouseShortcuts);
   UI<StackPanel>("rows").Children.Clear();
   var controls=UI<StackPanel>("controls");
   controls.Children.Clear();
   controls.InvalidateMeasure();((StackPanel)controls.Parent).InvalidateMeasure();UI<Border>("controlCard").InvalidateMeasure();
-  UI<Border>("controlCard").Visibility=section==Section.App||section==Section.Meters?Visibility.Visible:Visibility.Collapsed;
-  UI<Border>("floatPreview").Visibility=floatingTab?Visibility.Visible:Visibility.Collapsed;
-  if(floatingTab)PreviewFloating();
+  UI<Border>("controlCard").Margin=new Thickness(0,section==Section.Volume?0:12,0,0);
+  UI<Border>("controlCard").Visibility=section==Section.Volume||section==Section.Meters?Visibility.Visible:Visibility.Collapsed;
+  UI<Border>("floatPreview").Visibility=showFloatPreview?Visibility.Visible:Visibility.Collapsed;
+  if(showFloatPreview)PreviewFloating();
   UI<StackPanel>("rows").InvalidateMeasure();
   UI<Border>("standardPanel").InvalidateMeasure();
   var body=UI<ScrollViewer>("settingsBody");
-  body.VerticalScrollBarVisibility=soundTab?ScrollBarVisibility.Hidden:ScrollBarVisibility.Auto;
+  body.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
   ((StackPanel)body.Content).InvalidateMeasure();
   body.InvalidateMeasure();
   UI<Border>("updatesPanel").Visibility=section==Section.App?Visibility.Visible:Visibility.Collapsed;
-  UI<Border>("standardPanel").Visibility=devicesTab||soundTab?Visibility.Collapsed:Visibility.Visible;
+  UI<Border>("standardPanel").Visibility=devicesTab||soundTab||section==Section.Volume?Visibility.Collapsed:Visibility.Visible;
   UI<StackPanel>("devicePanel").Visibility=devicesTab?Visibility.Visible:Visibility.Collapsed;
   UI<Grid>("soundCards").Visibility=soundTab?Visibility.Visible:Visibility.Collapsed;
-  Txt("info").Visibility=soundTab||section==Section.App?Visibility.Collapsed:Visibility.Visible;
+  Txt("info").Visibility=section==Section.Meters||shortcutsTab||floatingTab?Visibility.Visible:Visibility.Collapsed;
   rowGroup="rows";
-  if(section==Section.Meters){MeterOptions();return;}
+  if(shortcutsTab){
+   if(mouseShortcuts){
+    ShortcutRows();
+    Txt("info").Text=T("Otomatik seçilirse çift tık ilgili sekmeyi açar.","Automatic opens the tab linked to the single click.");
+   }else KeyboardRows();
+   return;
+  }
+  if(section==Section.Meters){
+   UI<StackPanel>("rows").Children.Add(new TextBlock{Text=T("Gösterilecek alanlar","Show meters on"),FontSize=14,
+    Foreground=BrushOf("accent"),FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,7,0,3)});
+   MeterOptions();return;
+  }
   if(devicesTab){DeviceRows();return;}
   if(soundTab){DrawSound();DrawGuard();BalanceLabels();ReadBalance();return;}
-  if(!floatingTab){
+  if(section==Section.App){
    AppOptions();
-   Toggle(T("Açık tema","Light theme"),cfg.Light,v=>cfg.Light=v);
    Choice(T("Dil","Language"),T("Türkçe","English"),new[]{0,1},v=>v==0?"Türkçe":"English",v=>cfg.English=v==1);
+   return;
+  }
+  if(section==Section.Appearance){
+   Toggle(T("Açık tema","Light theme"),cfg.Light,v=>cfg.Light=v);
+   Choice(T("Yüzen düğme opaklığı","Dimmed opacity"),P(cfg.Opacity),new[]{25,40,50,60,75},P,v=>cfg.Opacity=v);
+   var meters=new Button{Content=T("Göstergeler  ›","Meters  ›"),Width=120};
+   meters.Click+=delegate{section=Section.Meters;Page(true);};
+   Row(T("Canlı ses görünümü","Live signal display"),meters);
+   return;
+  }
+  if(section==Section.Volume){
    rowGroup="controls";Txt("controlTitle").Text=T("Ses kontrolü","Volume controls");
    Toggle(T("Yüksek ses uyarısı","High volume warning"),cfg.Warn,v=>{cfg.Warn=v;confirmed=200;});
    Toggle(T("Windows sesiyle eşitle","Sync with Windows volume"),cfg.Integrated,v=>{cfg.Integrated=v;});
@@ -334,12 +372,15 @@ partial class Ses {
    FitFloatingChoice(reset);
    reset.Click+=delegate{Change(delegate{cfg.Positioned=false;});};
    Row(T("Konumu sıfırla","Reset position"),reset);
-   ShortcutRows();
-   Txt("info").Text=T("Otomatik seçilirse çift tık ilgili sekmeyi açar.","Automatic opens the tab linked to the single click.");
+   var shortcuts=new Button{Content=T("Kısayollar  ›","Shortcuts  ›")};
+   FitFloatingChoice(shortcuts);
+   shortcuts.Click+=delegate{mouseShortcuts=true;section=Section.Shortcuts;Page(true);};
+   Row(T("Tek ve çift tıklama","Single and double click"),shortcuts);
+   Txt("info").Visibility=Visibility.Collapsed;
   }
  }
  static void Page(bool settings){
-  ResetMixerView();
+  CancelCapture();ResetMixerView();
   if(!settings||!soundTab)soundOverride=null;
   UI<Grid>("management").Visibility=Visibility.Collapsed;
   UI<StackPanel>("setup").Visibility=Visibility.Collapsed;

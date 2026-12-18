@@ -91,11 +91,11 @@ partial class Ses {
   AutomationProperties.SetName(b,GuardTitle()+" · "+GuardName(mode));
   Pick(b,p.Guard&&CanEditSound);
  }
- static void SetGuard(OutputProfile p,bool enabled,int index,double? quiet=null,double? peak=null){
+ static void SetGuard(OutputProfile p,bool enabled,int index,double? quiet=null,double? peak=null,bool activeOutput=false){
   if(busy||exiting)return;
   bool old=p.Guard;int previous=p.GuardMode;
   double oldQuiet=p.QuietGain,oldPeak=p.PeakLimit;
-  if(p!=SoundProfile){DrawGuard();return;}
+  if(p!=(activeOutput?Effective(ActiveProfile):SoundProfile)){DrawGuard();return;}
   if(old&&!enabled&&p==Effective(ActiveProfile)&&!cfg.Paused&&cfg.Warn&&Percent(current)>200){
    if(testing)throw new Exception("Unexpected guard warning");
    if(MessageBox.Show(w,T("Koruma kapanınca ses aniden yükselebilir. Devam edilsin mi?","Turning off peak control may increase the volume suddenly. Continue?"),
