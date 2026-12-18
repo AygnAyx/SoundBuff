@@ -90,7 +90,7 @@ Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa
 
 Genel ve Mikrofon sekmelerinde ses seviyesi yaklaşık 32 milisaniyede bir okunur. Ortadaki iki sütun son ölçümü gösterir. Diğer sütunlar aynı değeri daha kısa çizer. Ses düştüğünde yalnızca bir önceki seviyenin güncel seviyenin üstünde kalan blokları yarım saniye içinde saydamlaşarak kaybolur. Gösterge yeniden değiştiğinde eski iz hemen silinir.
 
-Yüzde, ayarladığınız seviyeyi gösterir. %100’den %500’e doğru renkler koyulaşır ve yüksek sesler için 12 sıranın üzerinde 3 ek sıra kademeli olarak devreye girer. Güncel seviyeyi gösteren blokların saydamlığı sabit kalır. Bu görsel ölçekleme ses kazancını değiştirmez.
+Yüzde, ayarladığınız seviyeyi gösterir. Seviyeye göre renklendirme açıkken %100’de ulaşılabilen en üst sıra kırmızıdır. %100’den %500’e doğru yüksek sesler için 3 ek sıra devreye girer. Her biri bir alttakinden daha canlı kırmızı görünür. Bu görsel ölçekleme ses kazancını değiştirmez.
 
 Genel sekmesindeki [Windows çıkış ölçeri](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudiometerinformation) ana ses kısılmadan önceki sinyali ölçer. Mikrofon sekmesi seçilen girişin düzeyini izler. İki gösterge de yalnızca seviye bilgisi alır ve ses kaydetmez. Sessize alındığında, pencere küçültüldüğünde veya kart gizlendiğinde ölçüm durur.
 

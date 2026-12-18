@@ -148,10 +148,10 @@ partial class Ses {
   static Color[] Palette(params string[] colors){
    return Array.ConvertAll(colors,s=>(Color)ColorConverter.ConvertFromString(s));
   }
-  static readonly Color[] dark=Palette("#68E7CB","#80EAA3","#E0DE71","#FFBA59","#FF736A");
-  static readonly Color[] darkBoost=Palette("#12AC96","#23B86F","#B3A32C","#D87522","#D4374F");
-  static readonly Color[] light=Palette("#008A7D","#15A567","#AC9B11","#E78419","#E23F44");
-  static readonly Color[] lightBoost=Palette("#004640","#086035","#665605","#984005","#971428");
+  static readonly Color[] dark=Palette("#68E7CB","#80EAA3","#E0DE71","#FF9D38","#FF273B");
+  static readonly Color[] darkBoost=Palette("#12AC96","#23B86F","#B3A32C","#EC691B","#FF0535");
+  static readonly Color[] light=Palette("#008A7D","#15A567","#AC9B11","#E78419","#E4162D");
+  static readonly Color[] lightBoost=Palette("#004640","#086035","#665605","#AB4205","#F00026");
   readonly Color[] stops=new Color[dark.Length];
   SolidColorBrush[] tones;
   bool lightTheme;
@@ -164,8 +164,8 @@ partial class Ses {
    tones=new SolidColorBrush[(stops.Length-1)*ShadesPerStop+1];
   }
   SolidColorBrush Tone(double height){
-   // Interpolate between palette stops at 3, 5, 7, 9 and 11 blocks.
-   double position=cfg.MeterGradient?Math.Max(0,Math.Min(stops.Length-1,(height-3)/2)):0;
+   // Reach red before the 12th block even with the slower color response.
+   double position=cfg.MeterGradient?Math.Max(0,Math.Min(stops.Length-1,(height-3)/1.625)):0;
    int index=(int)Math.Round(position*ShadesPerStop);
    if(tones[index]==null){
     int low=Math.Min(index/ShadesPerStop,stops.Length-2);
@@ -184,6 +184,15 @@ partial class Ses {
    }
    dc.Pop();
   }
+  void DrawSignal(DrawingContext dc,double x,double width,double step,int start,int end,double colorHeight,double opacity,double fade){
+   int normalEnd=cfg.MeterGradient?Math.Min(end,Steps-1):end;
+   DrawBlocks(dc,x,width,step,start,normalEnd,Tone(colorHeight),opacity*fade);
+   // The 100% row is always red, even for a brief peak. Extra rows grow brighter.
+   for(int j=Math.Max(start,normalEnd);j<end;j++){
+    double strength=.40+.15*(j-Steps+1);
+    DrawBlocks(dc,x,width,step,j,j+1,Tone(Steps),strength*fade);
+   }
+  }
   protected override void OnRender(DrawingContext dc){
    if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<(Steps+ExtraSteps)*4)return;
    double width=(ActualWidth+4)/Columns,step=ActualHeight/(Steps+ExtraSteps);
@@ -191,12 +200,11 @@ partial class Ses {
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
     int h=heights[col];
-    var brush=Tone(colorPeak*shape[col]);
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
     double x=Math.Round(col*width),blockWidth=Math.Round((col+1)*width)-x-4;
     // Lower contrast under the percentage and the Windows / gain readout.
     double opacity=(cfg.Light?.14:.17)+.18*side;
-    DrawBlocks(dc,x,blockWidth,step,0,h,brush,opacity);
+    DrawSignal(dc,x,blockWidth,step,0,h,colorPeak*shape[col],opacity,1);
     // The three upper rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
     int previous=previousHeights[col];
@@ -204,7 +212,7 @@ partial class Ses {
      double remaining=(fadeUntil-frameMs)/(double)FadeMs;
      // Ease only the old color. The current blocks never wait for the fade.
      double fade=remaining*remaining*(3-2*remaining);
-     DrawBlocks(dc,x,blockWidth,step,h,previous,Tone(previousColorPeak*shape[col]),opacity*.70*fade);
+     DrawSignal(dc,x,blockWidth,step,h,previous,previousColorPeak*shape[col],opacity,.70*fade);
     }
    }
   }
