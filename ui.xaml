@@ -180,9 +180,13 @@
      </Button>
     </Grid>
    <Grid>
-    <Button Name="minus" Width="44" Height="44" HorizontalAlignment="Left" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
+     <Button Name="minus" Width="44" Height="44" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    </Border>
     <TextBlock Name="value" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
-    <Button Name="plus" Width="44" Height="44" HorizontalAlignment="Right" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
+     <Button Name="plus" Width="44" Height="44" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    </Border>
    </Grid>
    <TextBlock Name="hint" HorizontalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="13" Margin="0,1,0,8"/>
    <Grid>
@@ -220,9 +224,13 @@
     </Button>
     <Grid Height="78" Margin="0,4,0,0">
      <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
-     <Button Name="micMinus" Width="44" Height="44" HorizontalAlignment="Left" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+     <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
+      <Button Name="micMinus" Width="44" Height="44" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+     </Border>
      <TextBlock Name="micValue" FontSize="48" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     <Button Name="micPlus" Width="44" Height="44" HorizontalAlignment="Right" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+     <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
+      <Button Name="micPlus" Width="44" Height="44" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+     </Border>
     </Grid>
     <Grid><Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="28" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
      <Border Name="micMark" Visibility="Collapsed" Background="{DynamicResource ink}" Height="14" Width="2" IsHitTestVisible="False"/>

@@ -105,6 +105,7 @@ partial class Ses {
     Master.Muted||master<=0?T("Test için varsayılan çıkışın sesini aç.","Unmute the default output to test."):
     level>100?T("Yükseltme yalnızca testte ve sanal girişlerde geçerli.","Boost applies only to tests and virtual inputs."):
     T("Test, 3 saniyelik sesi varsayılan çıkıştan çalar.","The test plays 3 seconds on the default output."));
+   micMeter.SetLevel(level);
    micMeter.Sync();
    Txt("micAppsTitle").Text=T("Uygulamalar","Applications");
    Txt("virtualTitle").Text=T("Sanal mikrofon","Virtual mic");

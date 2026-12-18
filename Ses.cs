@@ -178,6 +178,7 @@ partial class Ses {
   slider.Background=new SolidColorBrush(thumb);
  }
  static void Preview(int n){
+  meter.SetLevel(n);
   PaintVolume(n);
   int sys=cfg.Integrated&&dragging?Math.Min(100,n):master;
   double db=Gain(n);

@@ -30,6 +30,7 @@ partial class Ses {
   string endpoint;
   int samples;
   float peak;
+  double boost;
   bool visibleSignal;
   internal bool Signal{get{return visibleSignal;}}
   readonly bool input;
@@ -37,6 +38,13 @@ partial class Ses {
    input=microphone;
    timer.Interval=TimeSpan.FromMilliseconds(32);
    timer.Tick+=delegate{ReadPeak();};
+  }
+  internal void SetLevel(int raw){
+   // Only the tint follows the displayed gain. Heights always follow live peaks.
+   double next=Math.Max(0,DisplayVolume(raw)-100)/400.0;
+   if(next==boost)return;
+   boost=next;
+   InvalidateVisual();
   }
   internal void Sync(){
    Opacity=Math.Max(20,Math.Min(100,cfg.MeterOpacity))/100.0;
@@ -109,21 +117,29 @@ partial class Ses {
   }
   static readonly SolidColorBrush[] dark=Palette("#68E7CB","#80EAA3","#E0DE71","#FFBA59","#FF736A");
   static readonly SolidColorBrush[] light=Palette("#008A7D","#15A567","#AC9B11","#E78419","#E23F44");
+  void DrawBlocks(DrawingContext dc,double x,double width,double step,int start,int end,Brush brush,double opacity){
+   if(start>=end)return;
+   dc.PushOpacity(opacity);
+   for(int j=start;j<end;j++){
+    double y=ActualHeight-(j+1)*step;
+    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-2.5),2,2);
+   }
+   dc.Pop();
+  }
   protected override void OnRender(DrawingContext dc){
-   if(!visibleSignal||ActualWidth<Columns*5||ActualHeight<Steps*4)return;
+   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<Steps*4)return;
    double width=(ActualWidth+4)/Columns,step=ActualHeight/Steps;
    var colors=cfg.Light?light:dark;
+   var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
-    int h=heights[col];if(h==0)continue;
+    int h=heights[col];
     var brush=colors[!cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
+    double x=Math.Round(col*width),blockWidth=Math.Round((col+1)*width)-x-4;
     // Lower contrast under the percentage and the Windows / gain readout.
-    dc.PushOpacity((cfg.Light?.10:.12)+.13*side);
-    for(int j=0;j<h;j++){
-     double x=Math.Round(col*width),y=ActualHeight-(j+1)*step;
-     dc.DrawRoundedRectangle(brush,null,new Rect(x,y,Math.Round((col+1)*width)-x-4,step-2.5),2,2);
-    }
-    dc.Pop();
+    double intensity=(cfg.Light?.10:.12)+.13*side+boost*(.08+.16*side);
+    DrawBlocks(dc,x,blockWidth,step,0,h,brush,intensity);
+    DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
    }
   }
  }
