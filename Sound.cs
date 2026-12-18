@@ -94,7 +94,8 @@ partial class Ses {
   Txt("eqTitle").Text=T("Ses iyileştirme","Sound enhancement");
   Txt("eqTarget").Text=SoundStatus();
   Txt("eqTarget").ToolTip=SoundTarget();
-  Txt("presetLabel").Text=T("Ses profili","Sound profile");
+  Txt("presetLabel").Text=T("Profil","Profile");
+  DrawOutputEffect(p);
   Txt("eqLabel").Text=T("Ekolayzer","Equalizer")+"  (dB)";
   Txt("eqLabel").ToolTip=T("Profilin üzerine uygulanır. En yüksek artış kadar ön kazanç düşürülür.",
    "Applied on top of the preset. Preamp is reduced by the largest boost.");
@@ -102,7 +103,7 @@ partial class Ses {
   var details=UI<StackPanel>("eqDetails");
   details.IsEnabled=p.Enhance&&CanEditSound;
   // Buttons already dim themselves when disabled.
-  Txt("presetLabel").Opacity=Txt("eqLabel").Opacity=UI<UniformGrid>("bands").Opacity=details.IsEnabled?1:.55;
+  Txt("outFxLabel").Opacity=Txt("presetLabel").Opacity=Txt("eqLabel").Opacity=UI<UniformGrid>("bands").Opacity=details.IsEnabled?1:.55;
   sw.IsChecked=p.Enhance;sw.IsEnabled=CanEditSound;
   AutomationProperties.SetName(sw,Txt("eqTitle").Text);
   var select=Btn("presetSelect");
@@ -127,11 +128,16 @@ partial class Ses {
   }finally{paintingBands=false;}
  }
  static void BindSound(){
+  Btn("outFx").Click+=delegate{
+   var owner=SoundProfile;
+   ChoicePopup(Btn("outFx"),OutputEffect(owner.Effect),new[]{0,1,2,3,4,5,6,7},OutputEffect,
+    v=>SaveOutputEffect(owner,v),false,false).IsOpen=true;
+  };
   var sw=UI<CheckBox>("enhanceOn");
   sw.Click+=delegate{
    var p=SoundProfile;
    bool on=sw.IsChecked==true;
-   int preset=on&&p.Eq==0&&BandsOf(p).All(x=>x==0)?1:p.Eq;
+   int preset=on&&p.Eq==0&&p.Effect==0&&BandsOf(p).All(x=>x==0)?1:p.Eq;
    SaveTone(p,on,preset,p.Bands);
   };
   Btn("resetBands").Click+=delegate{var p=SoundProfile;SaveTone(p,p.Enhance,p.Eq,null);};
@@ -139,7 +145,7 @@ partial class Ses {
   select.Click+=delegate{
    var p=SoundProfile;
    var pop=ChoicePopup(select,PresetName(p.Eq),new[]{0,1,2,3},PresetName,
-    v=>SaveTone(p,v!=0||BandsOf(p).Any(x=>x!=0),v,p.Bands),false,false);
+    v=>SaveTone(p,v!=0||p.Effect!=0||BandsOf(p).Any(x=>x!=0),v,p.Bands),false,false);
    pop.IsOpen=true;
   };
   for(int index=0;index<frequencies.Length;index++){

@@ -19,6 +19,8 @@ partial class Ses {
   Btn("micMute").Click+=delegate{ChangeMic(-1,true);};
   Btn("micMinus").Click+=delegate{if(micState!=null)ChangeMic(Math.Max(0,MicLevel-cfg.Step));};
   Btn("micPlus").Click+=delegate{if(micState!=null)ChangeMic(Math.Min(cfg.MicBoost?1000:100,MicLevel+cfg.Step));};
+  Btn("micProcess").Click+=delegate{micTools=false;Rows();};
+  Btn("micExtras").Click+=delegate{micTools=true;Rows();};
   Btn("micSettingsTab").Click+=delegate{OpenMicSettings();};
   Btn("openNoise").Click+=delegate{OpenMicSettings();};
   UI<CheckBox>("micNoiseOn").Click+=delegate{
@@ -32,6 +34,7 @@ partial class Ses {
    micError=null;Persist();PollMic(true);
   };
   if(testing)return;
+  BindLockMute();
   micTimer.Tick+=delegate{PollMic();};micTimer.Start();
  }
  static void PickInput(){

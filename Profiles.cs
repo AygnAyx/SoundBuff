@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 public class OutputProfile{
  public string Id,Name,Driver;
  public int Limit=1000,Eq;
+ [System.ComponentModel.DefaultValue(0)] public int Effect;
  public int[] Bands;
  public double Gain;
  public long LastUsedUtc;
@@ -72,7 +73,7 @@ partial class Ses{
     sb.AppendLine("Filter: ON HS Fc 7500 Hz Gain -2 dB");
    }else if(rule.Enhance&&rule.Eq==2)sb.AppendLine("Filter: ON LS Fc 150 Hz Gain -6 dB");
    else if(rule.Enhance&&rule.Eq==3)sb.AppendLine("Filter: ON HS Fc 4500 Hz Gain -4 dB");
-   if(rule.Enhance)AppendEqualizer(sb,rule);
+   if(rule.Enhance){AppendEqualizer(sb,rule);AppendOutputEffect(sb,rule.Effect);}
    if(rule.Guard){
     if(plugin==null)plugin=EnsureDynamics();
     double boost=Math.Max(0,Math.Min(1,(Math.Pow(10,gain/20)-1)/9));

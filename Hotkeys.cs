@@ -110,7 +110,7 @@ partial class Ses {
     case "mixer":Open();Page(false);ShowApps(true);return;
     case "holdMic":PressHold();return;
     case "microphone":
-     if(TalkArmed||holding!=null){NotifyKey(T("Mikrofonu basılı tutma tuşu yönetiyor.","Microphone controlled by hold key."));return;}
+     if(LockMute||TalkArmed||holding!=null){NotifyKey(T("Mikrofonu basılı tutma tuşu yönetiyor.","Microphone controlled by hold key."));return;}
      bool off;
      try{
       if(testing){off=simulatedMic=micState==null?!simulatedMic:!micState.Muted;if(micState!=null)micState.Muted=off;}
@@ -118,6 +118,7 @@ partial class Ses {
       if(!testing)PollMic();
       if(panel!=null)panel.Update();}
      catch{NotifyKey(T("Seçilen mikrofona erişilemedi.","Selected microphone unavailable."));return;}
+     MicFeedback(off);
      NotifyKey(off?T("Mikrofon kapalı","Microphone muted"):T("Mikrofon açık","Microphone on"));return;
     case "power":TogglePower();NotifyKey(cfg.Paused?PausedText():T("SoundBuff etkin","SoundBuff enabled"));return;
    }

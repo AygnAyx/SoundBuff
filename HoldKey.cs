@@ -33,11 +33,12 @@ partial class Ses {
  }
  static void PressHold(){
   var binding=HoldBinding;
-  if(binding==null||cfg.HoldMode==0||cfg.Paused||holding!=null||!testing&&!IsHeld(binding))return;
+  if(LockMute||binding==null||cfg.HoldMode==0||cfg.Paused||holding!=null||!testing&&!IsHeld(binding))return;
   try{
    bool talk=cfg.HoldMode==1;
    var state=testing?micState:Master.Input(cfg.MicId);
    if(state==null)return;
+   bool changed=state.Muted==talk;
    var item=new HeldInput{Binding=binding,Path=state.Path,Restore=talk||state.Muted};
    lock(holdLock){
     holding=item;
@@ -50,7 +51,7 @@ partial class Ses {
     }
     micState=state;
    }
-   HoldChanged();
+   HoldChanged();if(changed)MicFeedback(!talk);
   }catch{ReleaseHold();NotifyKey(T("Mikrofon kontrol edilemiyor.","Microphone unavailable."));}
  }
  static void WatchHold(object value){
@@ -58,11 +59,12 @@ partial class Ses {
   if(holding==held&&!IsHeld(held.Binding))ReleaseHold(held);
  }
  static void ReleaseHold(HeldInput expected=null){
-  bool failed=false;
+  bool failed=false,restoredMute=false,notify=false;
   lock(holdLock){
    var h=holding;
    if(h==null||expected!=null&&expected!=h)return;
    if(h.Watch!=null)h.Watch.Dispose();
+   restoredMute=h.Restore;notify=micState!=null&&micState.Muted!=restoredMute;
    try{
     if(testing){if(micState!=null&&micState.Path==h.Path)micState.Muted=h.Restore;}
     else Master.Input(h.Path,desired:h.Restore);
@@ -72,6 +74,7 @@ partial class Ses {
   if(!testing&&!exiting&&!w.Dispatcher.HasShutdownStarted)w.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
    if(exiting)return;
    if(failed)NotifyKey(T("Mikrofon durumunu kontrol et.","Check the microphone mute state."));
+   if(!failed&&notify)MicFeedback(restoredMute);
    PollMic(true);
    if(panel!=null)panel.Update();
   }));

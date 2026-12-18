@@ -473,7 +473,7 @@ partial class Ses{
  static void ShareProfile(bool enable,OutputProfile source){
   if(enable==cfg.SharedSettings)return;
   var prior=cfg.CommonProfile;
-  var copy=new OutputProfile{Enhance=source.Enhance,Eq=source.Eq,Bands=BandsOf(source),Limit=source.Limit,Guard=source.Guard,
+  var copy=new OutputProfile{Enhance=source.Enhance,Eq=source.Eq,Effect=source.Effect,Bands=BandsOf(source),Limit=source.Limit,Guard=source.Guard,
    GuardMode=ModeIndex(source),QuietGain=QuietDb(source),PeakLimit=PeakDb(source)};
   if(enable)cfg.CommonProfile=copy;
   cfg.SharedSettings=enable;

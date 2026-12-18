@@ -17,6 +17,8 @@ partial class Ses {
    Suppression=cfg.MicNoise?Math.Max(-40,Math.Min(-6,cfg.MicNoiseDb)):0,
    GateDb=cfg.MicGate?Math.Max(-70,Math.Min(-15,cfg.MicGateDb)):0,
    Agc=cfg.MicAuto,Compressor=cfg.MicCompressor,
+   Ceiling=cfg.MicProtect?Math.Max(-12,Math.Min(-1,cfg.MicCeiling)):0,
+   Bands=cfg.MicEq?MicBands():null,Effect=cfg.MicFx,
    Reference=cfg.MicEcho&&!String.IsNullOrEmpty(ActiveKey)?ActiveKey:null,
    Boost=Math.Max(100,MicLevel)/100f};
  }
@@ -29,6 +31,10 @@ partial class Ses {
   Toggle(label,value,on=>{apply(on);UpdateVoice();});
  }
  static void MicrophoneRows(){
+  Btn("micProcess").Content=T("Ses işleme","Processing");
+  Btn("micExtras").Content=T("Efektler ve denetim","Effects and controls");
+  Pick(Btn("micProcess"),!micTools);Pick(Btn("micExtras"),micTools);
+  if(micTools){MicExtras();return;}
   MicOption(T("Gürültü engelleme","Noise suppression"),cfg.MicNoise,v=>cfg.MicNoise=v);
   Func<int,string> db=v=>v+" dB";
   Action<bool> enable=on=>{
@@ -48,10 +54,16 @@ partial class Ses {
    if(!v){cfg.MicExtra=100;cfg.BoostInput="";}
   });
   MicOption(T("Yankı engelleme","Echo cancellation"),cfg.MicEcho,v=>cfg.MicEcho=v);
+  MicOption(T("Ani ses koruması","Peak protection"),cfg.MicProtect,v=>cfg.MicProtect=v);
+  var protection=UI<StackPanel>("rows").Children.Cast<Grid>().Last();
+  var cap=ChoiceButton(threshold(cfg.MicCeiling),new[]{-1,-3,-6,-9,-12},threshold,v=>{cfg.MicCeiling=v;UpdateVoice();});
+  cap.HorizontalAlignment=HorizontalAlignment.Right;cap.Margin=new Thickness(0,0,56,0);cap.IsEnabled=cfg.MicProtect;
+  cap.ToolTip=T("Tepe sınırı","Peak limit");System.Windows.Automation.AutomationProperties.SetName(cap,cap.ToolTip.ToString());
+  protection.Children.Add(cap);
   Txt("info").Text=T("Efektler testte ve sanal mikrofon çıkışlarında çalışır. Yankı engelleme, varsayılan çıkışın sesini anlık olarak kullanır.",
    "Effects apply to the test and virtual mics. Echo cancellation uses live audio from your default output.");
  }
- static void OpenMicSettings(){section=Section.Mic;Page(true);}
+ static void OpenMicSettings(){micTools=false;section=Section.Mic;Page(true);}
  static void PaintMicBar(Slider bar,int level){
   bool wide=cfg.MicBoost&&!cfg.Paused;
   bar.Maximum=wide?200:100;

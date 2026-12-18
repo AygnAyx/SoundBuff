@@ -29,6 +29,10 @@ public class Preferences {
  [System.ComponentModel.DefaultValue(-20)] public int MicNoiseDb=-20;
  [System.ComponentModel.DefaultValue(100)] public int MicExtra=100;
  [System.ComponentModel.DefaultValue(1)] public int HoldMode=1;
+ [System.ComponentModel.DefaultValue(false)] public bool MicChime,MicLock,MicProtect,MicEq;
+ [System.ComponentModel.DefaultValue(-3)] public int MicCeiling=-3;
+ [System.ComponentModel.DefaultValue(0)] public int MicFx;
+ public int[] MicBands;
  public string BoostInput="";
  public bool ShouldSerializeBoostInput(){return !String.IsNullOrEmpty(BoostInput);}
  public System.Collections.Generic.List<AppLevel> MicLevels=new System.Collections.Generic.List<AppLevel>();
@@ -142,7 +146,7 @@ partial class Ses {
  static string rowGroup="rows";
  static void Row(string name,Control c){
   var rows=UI<StackPanel>(rowGroup);
-  Grid row=new Grid{Height=devicesTab?36:shortcutsTab&&!mouseShortcuts&&!foregroundKeys?36:shortcutsTab||section==Section.Meters?40:section==Section.Mic?46:48};
+  Grid row=new Grid{Height=devicesTab?36:shortcutsTab&&!mouseShortcuts&&!foregroundKeys?36:shortcutsTab||section==Section.Meters?40:section==Section.Mic?(micTools?42:36):48};
   if(rows.Children.Count>0)row.Children.Add(new Border{Height=1,Background=BrushOf("edge"),VerticalAlignment=VerticalAlignment.Top});
   row.Children.Add(new TextBlock{Text=name,FontSize=13,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium});
   c.HorizontalAlignment=HorizontalAlignment.Right;c.VerticalAlignment=VerticalAlignment.Center;
@@ -307,6 +311,7 @@ partial class Ses {
    var tab=Btn(tabs[i]);bool selected=(int)section==i;
    tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
   }
+  UI<Border>("micMenu").Visibility=section==Section.Mic?Visibility.Visible:Visibility.Collapsed;
   UI<Border>("shortcutMenu").Visibility=shortcutsTab?Visibility.Visible:Visibility.Collapsed;
   Pick(Btn("keyboardMode"),!mouseShortcuts&&!foregroundKeys);Pick(Btn("foregroundMode"),foregroundKeys&&!mouseShortcuts);Pick(Btn("mouseMode"),mouseShortcuts);
   UI<StackPanel>("rows").Children.Clear();

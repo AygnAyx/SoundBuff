@@ -427,8 +427,11 @@
    <StackPanel Name="eqDetails">
    <Border Height="1" Background="{DynamicResource edge}" Margin="0,2"/>
    <Grid Height="32">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
     <TextBlock Name="presetLabel" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-    <Button Name="presetSelect" HorizontalAlignment="Right" Width="136" Padding="6,0" Height="32"/>
+    <Button Name="presetSelect" HorizontalAlignment="Right" Width="114" Margin="0,0,10,0" Padding="6,0" Height="32"/>
+    <TextBlock Grid.Column="1" Name="outFxLabel" Margin="6,0,0,0" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+    <Button Grid.Column="1" Name="outFx" HorizontalAlignment="Right" Width="118" Padding="6,0" Height="32"/>
    </Grid>
    <Grid Height="27" Margin="0,2,0,0">
     <TextBlock Name="eqLabel" VerticalAlignment="Center" FontSize="13" FontWeight="Medium"/>
@@ -509,6 +512,9 @@
    </StackPanel>
   </Grid></Border>
  </StackPanel>
+ <Border Name="micMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
+  <UniformGrid Rows="1"><Button Name="micProcess" Padding="0" Margin="0,0,2,0"/><Button Name="micExtras" Padding="0" Margin="2,0,0,0"/></UniformGrid>
+ </Border>
  <Border Name="shortcutMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
   <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="foregroundMode" Padding="0" Margin="2,0"/><Button Name="mouseMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
  </Border>

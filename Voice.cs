@@ -68,7 +68,9 @@ internal static class SpeechEngine {
    byte[] expected=hash.ComputeHash(src);
    string dir=folder??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SoundBuff","Voice",BitConverter.ToString(expected,0,8));
    Directory.CreateDirectory(dir);
-   string path=Path.Combine(dir,resource);
+   // Package checkouts may normalize line endings in the license. Give
+   // each copy its own verified name even when the library is unchanged.
+   string path=Path.Combine(dir,folder==null?resource:"SpeexDSP-LICENSE-"+BitConverter.ToString(expected,0,8)+".txt");
    if(!File.Exists(path)){
     string temp=path+Guid.NewGuid().ToString("N");
     try{
@@ -92,7 +94,8 @@ internal static class SpeechEngine {
 }
 
 internal sealed class VoiceOptions {
- internal int Suppression,GateDb;
+ internal int Suppression,GateDb,Ceiling,Effect;
+ internal int[] Bands;
  internal bool Agc,Compressor;
  internal string Reference;
  internal float Boost=1;
@@ -105,6 +108,7 @@ internal sealed class VoiceProcessor:IDisposable {
  EchoReference echo;
  int index,hang;
  double gate,compress=1;
+ readonly VoiceFx effects=new VoiceFx();
  VoiceOptions current;
  internal bool EchoUnavailable;
  void Configure(VoiceOptions opt){
@@ -137,7 +141,8 @@ internal sealed class VoiceProcessor:IDisposable {
     }
    }
   }
-  if(opt.GateDb==0&&!opt.Compressor&&opt.Boost==1)return;
+  effects.Configure(opt);
+  if(opt.GateDb==0&&!opt.Compressor&&opt.Boost==1&&!effects.Enabled)return;
   double threshold=32768*Math.Pow(10,opt.GateDb/20.0);
   for(int i=0;i<n;i+=2){
    double level=Math.Max(Math.Abs((int)samples[i]),Math.Abs((int)samples[i+1]));
@@ -154,7 +159,9 @@ internal sealed class VoiceProcessor:IDisposable {
     compress=target<compress?target:compress+(target-compress)*.00018;
     gain*=compress;
    }
-   samples[i]=Limit(samples[i]*gain);samples[i+1]=Limit(samples[i+1]*gain);
+   double l=samples[i]*gain,r=samples[i+1]*gain;
+   if(effects.Enabled)effects.Process(ref l,ref r);
+   samples[i]=Limit(l);samples[i+1]=Limit(r);
   }
  }
  public void Dispose(){

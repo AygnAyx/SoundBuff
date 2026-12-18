@@ -129,6 +129,7 @@ partial class Ses {
  static void PollMic(bool refresh=false){
   if(exiting)return;
   if(!testing){
+   if(LockMute){EnforceLock();return;}
    PollHoldAndButton();
    if(!micTab&&(!cfg.VirtualMic||cfg.Paused||cfg.MicLevels.Count==0)){
     if(feeds.Count>0)StopFeeds();
@@ -156,7 +157,7 @@ partial class Ses {
   if(micTab)DrawMic();
  }
  static void ChangeMic(int value,bool toggle=false){
-  if(micState==null||cfg.Paused||paintingMic||toggle&&(TalkArmed||holding!=null))return;
+  if(micState==null||cfg.Paused||paintingMic||LockMute||toggle&&(TalkArmed||holding!=null))return;
   micError=null;
   try{
    int system=Math.Min(100,value);
@@ -170,6 +171,7 @@ partial class Ses {
      mixDirty=true;mixSave.Stop();mixSave.Start();UpdateVoice();
     }
    }
+   if(toggle)MicFeedback(micState.Muted);
    if(micState.Muted||micState.Level==0)StopPreview();
    SyncFeeds();
   }catch{micError=T("Mikrofon ayarlanamadı.","Cannot adjust this input.");}
@@ -194,7 +196,7 @@ partial class Ses {
    NotifyKey(T("Mikrofon sekmesinden uygulamaya ayrı bir sanal giriş bağla.","Connect a dedicated virtual input in Microphone."));return;
   }
   rule.Muted=rule.Muted!=true;
-  SyncFeeds();Persist();
+  SyncFeeds();Persist();MicFeedback(rule.Muted==true);
   if(micTab)DrawMic();
   if(appsTab)RenderMix(lastSessions,false);
   NotifyKey(s.Name+(rule.Muted==true?T(" · Mikrofon kapalı"," · Mic muted"):T(" · Sanal giriş açık"," · Virtual input on")));

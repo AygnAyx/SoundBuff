@@ -235,6 +235,13 @@ partial class Ses{
   SetHoldMode(2);Assert(HoldBinding!=null,"restore disabled chord");RunShortcut("holdMic");ReleaseHold();Assert(micState.Muted,"push mute preserves prior mute");
   micState.Muted=false;RunShortcut("holdMic");Assert(micState.Muted,"hold mute");
   ReleaseHold();Assert(!micState.Muted,"push mute restores");
+  OnLock(true);Assert(!micState.Muted,"lock mute opt-in");OnLock(false);
+  cfg.MicLock=true;
+  RunShortcut("holdMic");OnLock(true);ReleaseHold();OnLock(false);
+  Assert(micState.Muted&&holding==null,"lock overrides hold restoration");
+  SetHoldMode(1);RunShortcut("holdMic");OnLock(true);RunShortcut("holdMic");
+  Assert(micState.Muted&&holding==null,"locked session blocks push to talk");
+  OnLock(false);cfg.MicLock=false;
   SetHoldMode(1);RunShortcut("holdMic");AssignKey("holdMic",null);
   Assert(micState.Muted&&!TalkArmed&&holding==null,"unbinding releases safely");
   micState=null;
@@ -359,14 +366,33 @@ partial class Ses{
   Btn("openNoise").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(section==Section.Mic&&!micTab,"noise shortcut opens mic preferences");
   var rows=UI<StackPanel>("rows");
-  Assert(rows.Children.Count==8,"six voice options and two thresholds");
-  foreach(int i in new[]{2,4,5,6,7}){
+  Assert(rows.Children.Count==9,"seven voice options and two thresholds");
+  foreach(int i in new[]{2,4,5,6,7,8}){
    var box=((Grid)rows.Children[i]).Children.OfType<CheckBox>().Single();
    box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   }
   Shot("micSettings");ReadSettings();
   Assert(cfg.MicGate&&cfg.MicNoise&&cfg.MicAuto&&cfg.MicEcho&&cfg.MicCompressor&&cfg.MicBoost,"voice settings persist");
   Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"mic settings fit");
+  Assert(cfg.MicProtect&&Effects().Ceiling==-3,"peak protection persisted");
+  Btn("micExtras").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  foreach(int i in new[]{1,3,4}){
+   var box=((Grid)rows.Children[i]).Children.OfType<CheckBox>().Single();
+   box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  }
+  var eq=(System.Windows.Controls.Primitives.UniformGrid)rows.Children[2];
+  int[] bands={-3,-1,1,2,3,1,0};
+  for(int i=0;i<7;i++)((StackPanel)eq.Children[i]).Children.OfType<Slider>().Single().Value=bands[i];
+  cfg.MicFx=1;SaveMix();ReadSettings();Rows();Shot("micExtras");
+  Assert(micTools&&cfg.MicChime&&cfg.MicLock&&cfg.MicEq&&Effects().Effect==1&&Effects().Bands.SequenceEqual(bands),"mic tools persist");
+  Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"mic extras fit");
+  cfg.Light=cfg.English=true;Theme();Labels();Rows();w.UpdateLayout();Shot("micExtrasEn");
+  Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"English mic extras fit");
+  cfg.Light=cfg.English=false;Theme();Labels();
+  ((Grid)rows.Children[1]).Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(MicBands().All(v=>v==0),"mic eq reset");
+  cfg.MicFx=0;cfg.MicEq=cfg.MicLock=cfg.MicChime=cfg.MicProtect=false;
+  Btn("micProcess").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Page(false);ShowApps(false,true);
   var gain=UI<Slider>("micGain");
   Assert(gain.Maximum==200&&Txt("micMid").Text==P(100),"mic boost scale");
@@ -379,8 +405,29 @@ partial class Ses{
   section=Section.App;DrawMic();Assert(gain.Maximum==100,"normal scale");
   Persist();
  }
+ static void CheckExtras(){
+  var up=MicTone(false);var down=MicTone(true);
+  Assert(up.Length==5804&&down.Length==up.Length&&BitConverter.ToInt32(up,40)==up.Length-44&&!up.SequenceEqual(down),"two distinct WAV cues");
+  using(var engine=new VoiceProcessor()){
+   var frame=new short[]{32767,-32768,24000,-23000};
+   engine.Apply(frame,4,new VoiceOptions{Boost=10,Ceiling=-6});
+   Assert(frame.All(v=>Math.Abs((int)v)<=16422)&&frame[0]>16000,"mic ceiling after boost");
+  }
+  using(var engine=new VoiceProcessor()){
+   var signal=new short[9600];
+   for(int i=0;i<4800;i++)signal[2*i]=signal[2*i+1]=(short)(1000*Math.Sin(Math.PI*i/24));
+   engine.Apply(signal,signal.Length,new VoiceOptions{Bands=new[]{0,0,0,6,0,0,0}});
+   Assert(signal.Skip(4800).Max()>1900,"1 kHz boost");
+  }
+  for(int effect=1;effect<=4;effect++)using(var engine=new VoiceProcessor()){
+   var audio=Enumerable.Repeat((short)4000,19200).ToArray();
+   engine.Apply(audio,audio.Length,new VoiceOptions{Effect=effect});
+   Assert(audio.Any(v=>v!=4000)&&audio.Any(v=>v!=0),"mic effect "+effect);
+   if(effect==3)Assert(audio[0]!=audio[18000],"delayed reflection");
+  }
+ }
  static void CheckMicrophone(){
-  CheckSpeech();
+  CheckExtras();CheckSpeech();
   int before=Level;
   Assert(!cfg.VirtualMic&&cfg.MicLevels.Count==0,"mic routing opt-in");
   var samples=new short[]{-32768,2000,32767};
@@ -828,6 +875,16 @@ partial class Ses{
   file=File.ReadAllText(ManagedFile);
   Assert(file.IndexOf("GraphicEQ:")<file.IndexOf("VSTPlugin:"),"EQ before dynamics");
   Shot("sound");
+  string[] signatures={"","LS Fc 140","HS Fc 4200","HP Fc 330","LS Fc 95","Copy: L=0.82","Copy: L=R R=L","Delay: 8 ms"};
+  for(int effect=1;effect<signatures.Length;effect++){
+   SaveOutputEffect(old,effect);
+   var text=File.ReadAllText(ManagedFile);
+   int pos=text.IndexOf(signatures[effect]);
+   Assert(pos>=0&&text.IndexOf("VSTPlugin:",pos)>pos&&Level==level,"output effect before limiter "+effect);
+   if(effect==4)Shot("outEffect");
+  }
+  SaveOutputEffect(old,0);
+  Assert(File.ReadAllText(ManagedFile)==file,"output FX off restores EQ and guard");
   SetGuard(old,true,ManualMode);Shot("soundFull");
   Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"manual protection, EQ and balance fit together");
   SetGuard(old,false,oldMode);

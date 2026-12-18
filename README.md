@@ -16,6 +16,14 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.
 - Kopyalama için Windows 20348 veya daha yeni bir sürüm gerekir. Aygıtların gecikmeleri farklı olabilir. Korumalı veya özel moddaki akışların kopyalanması garanti edilmez.
 
+### Çıkış efektleri
+
+**Ayarlar → Ses işleme** bölümünden **Ses iyileştirme** anahtarını açıp **Efekt** listesinden seçim yapın. Efekt, ses profili ve ekolayzer ile birlikte seçili çıkışa uygulanır. Cihazlar için ortak ayarlar etkinse efekt de ortaktır. Çıkışın Equalizer APO bağlantısı gerekir.
+
+- **Bas vurgusu**, **Parlak**, **Radyo** ve **Sinema** frekansları şekillendirir.
+- **Çapraz besleme** sol ve sağ kanalı %18 oranında karıştırır. **Sol ↔ Sağ** iki kanalı değiştirir. **Geniş sahne** sağ kanala 8 ms gecikme ekler. Bu üç seçenek stereo çıkışlar içindir.
+- **Kapalı** yalnızca seçilen efekti kaldırır. Ani ses koruması efektlerden sonra çalışır.
+
 ## Mikrofon
 
 **Mikrofon** sekmesindeki aygıt seçimi SoundBuff’ın yönettiği girişi belirler. Windows varsayılanını takip edebilir veya belirli bir aygıt seçebilirsiniz. Seçilen aygıt ayrılırsa SoundBuff başka bir aygıta kendiliğinden geçmez. Üstteki %0–100 çubuğu ve sessize alma düğmesi seçili Windows girişini kullanan tüm uygulamaları etkiler. Arka plan göstergesi Windows’un bildirdiği sinyali gösterir.
@@ -33,6 +41,15 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 - **Yankı engelleme** etkin test veya sanal aktarım sırasında varsayılan çıkışın sesini WASAPI üzerinden referans alır. Bu ses diske yazılmaz. Hoparlörden gelen sesin mikrofondaki etkisini azaltmaya çalışır. Gecikme ve aygıta göre sonuç değişir.
 
 Gürültü engelleme, otomatik dengeleme veya yankı engelleme açıkken konuşma tek kanalda işlenip iki kanala gönderilir. Mikrofon testi için sanal kablo gerekmez.
+
+**Ayarlar → Mikrofon → Ses işleme** altındaki **Ani ses koruması** yükseltme, ekolayzer ve efektlerden sonra her iki kanalın tepe değerini birlikte sınırlar. −1, −3, −6, −9 veya −12 dBFS seçebilirsiniz. Daha düşük değerler tepeleri daha fazla kısar. Kayıt aygıtında zaten bozulmuş sesi geri getiremez.
+
+**Ayarlar → Mikrofon → Efektler ve denetim** bölümünden şu seçeneklere erişebilirsiniz.
+
+- **Mikrofon efekti** için Radyo, Robot, Yankı ve Tremolo seçenekleri vardır. Yankı, 180 ms gecikmeli tekrar ekler. Ses işleme bölümündeki yankı engelleme hoparlörden gelen sesi azaltır.
+- **Ekolayzer** yedi frekans bandını ayrı ayrı −6 ile +6 dB arasında ayarlar. Kapattığınızda değerleri korur. Sıfırla yalnızca mikrofon bantlarını temizler.
+- **Mikrofon açma / kapama sesi** SoundBuff üzerinden mikrofon açıldığında yükselen, kapatıldığında alçalan bir bildirim çalar. Windows ses düzeyini değiştirmez.
+- **Bilgisayar kilitlenince sessize al** seçili Windows girişini kapatır. Oturumun kilidini açmak mikrofonu kendiliğinden açmaz. Bu seçenek ve bildirimler sanal mikrofon gerektirmez.
 
 ### Uygulamaya özel mikrofon
 
@@ -107,6 +124,7 @@ python .\check_dynamics.py
 - Float.cs, float.xaml ve FloatMixer.cs yüzen denetimi oluşturur.
 - Mixer.cs ve SessionAudio.cs uygulama seslerini yönetir.
 - MicPanel.cs, Microphone.cs ve MicStream.cs giriş seçimini, sanal mikrofonu ve test akışını yönetir.
+- MicBehavior.cs kilit ve bildirimleri, AudioExtras.cs efekt ayarlarını, VoiceFx.cs mikrofon filtrelerini yönetir.
 - Dynamics.c ses işlemcisinin kaynağıdır. Derleme betiği SesArtiDynamics.dll dosyasını uygulamaya gömer. DLL dosyasını yeniden derlemek için Zig kurulu bir ortamda `.\derle.ps1 -RebuildDynamics` komutunu çalıştırın.
 - SoundBuff-Logo.svg vektör logodur. ses.ico Windows simgelerini içerir.
 
