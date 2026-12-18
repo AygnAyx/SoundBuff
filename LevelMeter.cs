@@ -22,24 +22,16 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Buckets=15,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
-  const double RiseMs=150,FallMs=240;
-  // Each column keeps the same loudness rank, never a moving time position.
-  static readonly int[] ranks={13,9,3,6,10,0,1,8,5,2,11,14};
-  static readonly int Columns=ranks.Length;
-  readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
-  readonly double[] peaks=new double[Buckets+1];
-  readonly long[] times=new long[Buckets+1];
-  readonly double[] ranked=new double[Buckets+1];
-  readonly double[] smoothed=new double[Columns];
+  const int Steps=12,ExtraSteps=3,SampleMs=32;
+  // One live endpoint peak. The side columns only shape the graphic.
+  static readonly double[] shape={.34,.56,.84,.68,.5,1,1,.5,.68,.84,.56,.34};
+  static readonly int Columns=shape.Length;
   readonly int[] heights=new int[Columns];
-  long lastFrame,lastSound;
   readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
   IAudioMeterInformation reader;
   string endpoint;
-  double boost;
-  bool visibleSignal;
-  internal bool Signal{get{return visibleSignal;}}
+  double boost,level;
+  internal int PeakHeight{get{return heights[Columns/2];}}
   readonly bool input;
   internal LevelMeter(bool microphone=false){
    input=microphone;
@@ -86,7 +78,7 @@ partial class Ses {
      timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
     }
     float value;reader.GetPeakValue(out value);
-    Sample(value,clock.ElapsedMilliseconds);
+    Sample(value);
    }catch(COMException){
     Retry();
    }catch(InvalidCastException){
@@ -97,55 +89,27 @@ partial class Ses {
    Reset();
    timer.Interval=TimeSpan.FromSeconds(2);
   }
-  internal void Sample(float value,long nowMs){
-   // Keep the strongest reading per 1/15 s, including the two partial
-   // intervals at the edges of a rolling second. Use elapsed time even
-   // when the dispatcher misses frames.
-   long bucket=nowMs*Buckets/WindowMs;
-   int slot=(int)(bucket%peaks.Length);
-   double level=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
-   if(level==0&&!visibleSignal)return;
-   double elapsed=visibleSignal?Math.Max(0,nowMs-lastFrame):SampleMs;
-   lastFrame=nowMs;
-   if(level>0)lastSound=nowMs;
-   if(times[slot]*Buckets/WindowMs!=bucket||level>=peaks[slot]){
-    times[slot]=nowMs;
-    peaks[slot]=level;
-   }
-   for(int i=0;i<peaks.Length;i++){
-    double age=(nowMs-times[i])/(double)WindowMs;
-    ranked[i]=age>=1?0:Steps*peaks[i]*(1-age*age);
-   }
-   Array.Sort(ranked);
-   visibleSignal=ranked[Buckets]>0;
-   // Smooth the display without slowing peak sampling or extending the one-second tail.
-   double rise=1-Math.Exp(-elapsed/RiseMs),fall=1-Math.Exp(-elapsed/FallMs);
-   double ceiling=visibleSignal?Steps*(1-(nowMs-lastSound)/(double)WindowMs):0;
-   for(int col=0;col<Columns;col++){
-    double delta=ranked[Buckets-ranks[col]]-smoothed[col];
-    double change=delta>0?Math.Min(delta*rise,elapsed/50):delta*fall;
-    smoothed[col]=Math.Min(ceiling,smoothed[col]+change);
-   }
+  internal void Sample(float value){
+   // Map only the latest reading (-48..0 dBFS) to the display.
+   double next=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
+   if(next==level)return;
+   level=next;
    if(UpdateHeights())InvalidateVisual();
   }
   bool UpdateHeights(){
-   // Scale the unrounded reading into 12..15 rows. Only loud peaks use the extra space.
-   double scale=1+boost*ExtraSteps/Steps;
+   double peak=level*(Steps+boost*ExtraSteps);
    bool changed=false;
    for(int col=0;col<Columns;col++){
-    double target=smoothed[col]*scale;
-    // A small dead band keeps adjacent blocks and colors from flickering.
-    if(Math.Abs(target-heights[col])<.7)continue;
-    heights[col]=(int)Math.Round(target);
+    int h=(int)Math.Round(peak*shape[col]);
+    if(h==heights[col])continue;
+    heights[col]=h;
     changed=true;
    }
    return changed;
   }
   void Reset(){
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
-   visibleSignal=false;
-   Array.Clear(peaks,0,peaks.Length);
-   Array.Clear(smoothed,0,Columns);
+   level=0;
    Array.Clear(heights,0,Columns);InvalidateVisual();
   }
   internal void Stop(){

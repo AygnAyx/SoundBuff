@@ -399,7 +399,7 @@ partial class Ses{
   gain.Value=150;
   Assert(MicLevel==550&&micState.Level==100&&Effects().Boost==5.5f,"software gain above hardware ceiling");
   micMeter.Stop();
-  for(int j=0;j<45;j++)micMeter.Sample((float)(.015+.5*Math.Abs(Math.Sin(j*.17))),j*32);
+  micMeter.Sample(.45f);
   Shot("micBoost");gain.Value=200;
   Assert(MicLevel==1000&&Effects().Boost==10f&&Txt("micMax").Text=="%500"&&Txt("micValue").Text=="%500","mic gain unchanged at display maximum");
   Shot("micMaximum");
@@ -468,9 +468,9 @@ partial class Ses{
   micState.Path=CapturePrefix+physical.Id;
   Assert(MicRule(s).Level==58,"restore selected input");
   var previous=cfg.Paused;cfg.Paused=true;Assert(MicRule(s)==null,"pause blocks routes");cfg.Paused=previous;
-  for(int i=0;i<45;i++)micMeter.Sample((float)(.025+.45*Math.Abs(Math.Cos(i*.24))),i*32);
+  micMeter.Sample(.35f);
   Shot("mic");
-  Assert(UI<ScrollViewer>("home").ScrollableHeight==0&&micMeter.Signal,"mic view fits");
+  Assert(UI<ScrollViewer>("home").ScrollableHeight==0&&micMeter.PeakHeight>0,"mic view fits");
   CheckMicOptions();
   RunShortcut("appMic",s.Key);Assert(MicRule(s).Muted==true&&!micState.Muted,"mute routed microphone only");
   Shot("micMuted");
@@ -750,23 +750,22 @@ partial class Ses{
  }
  static void CheckLevelMeter(){
   Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==96,"meter behind controls");
-  meter.Sample(1,0);
-  meter.Sample(0,999);
-  Assert(meter.Signal,"peak still present before the one-second boundary");
-  meter.Sample(0,1000);
-  Assert(!meter.Signal,"expire peak after one second even with skipped frames");
-  long now=1000;
-  foreach(float sample in new[]{.014f,.04f,.12f,.29f,.8f,.32f,.1f,.025f,.16f,.61f,.95f,.22f,.015f,.07f,.02f}){
-   meter.Sample(sample,now);now+=67;
+  foreach(var display in new[]{meter,micMeter}){
+   display.Sample(.1f);
+   int quiet=display.PeakHeight;
+   display.Sample(1);
+   Assert(quiet>0&&display.PeakHeight>=12,"instant rise");
+   display.Sample(.1f);
+   Assert(display.PeakHeight==quiet,"no previous peak retained");
+   display.Sample(0);
+   Assert(display.PeakHeight==0,"silence clears the first frame");
   }
-  Assert(meter.Signal,"peaks visible");
+  meter.Sample(.45f);
   Shot("levelMeter");CheckRenderScales((FrameworkElement)w.Content);
   cfg.Light=true;Theme();Labels();RenderHomeOutputs();Refresh(true);meter.InvalidateVisual();Shot("levelMeterLight");
   cfg.Light=false;Theme();Labels();RenderHomeOutputs();Refresh(true);
-  meter.Sample(0,now+1000);
-  Assert(!meter.Signal,"silence clears peak history");
-  meter.Sample(1,now+1100);meter.Stop();
-  Assert(!meter.Signal,"meter reset on stop");
+  meter.Stop();
+  Assert(meter.PeakHeight==0,"meter reset on stop");
  }
  static void CheckGuard(){
   var toggle=UI<CheckBox>("guardOn");

@@ -88,7 +88,9 @@ Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa
 
 ## Canlı ses göstergesi
 
-Genel ve Mikrofon sekmelerindeki 12 sütun, son 1 saniyedeki ses seviyelerine göre yerinde yükselip alçalır. En güçlü tepeler ortada görünür. Ses kesildiğinde renkli bloklar bir saniye içinde iner ve 12 sıra gri çizgi kalır. Yüzde, ayarladığınız seviyeyi gösterir. %100’den %500’e doğru renkler koyulaşır ve yüksek sesler için 12 sıranın üzerinde 3 ek sıra kademeli olarak devreye girer. Ek çizgiler yalnızca ses o yüksekliğe ulaştığında görünür. Saydamlık sabit kalır. Bu görsel ölçekleme ses kazancını değiştirmez.
+Genel ve Mikrofon sekmelerinde ses seviyesi yaklaşık 32 milisaniyede bir okunur. Ortadaki iki sütun son ölçümü gösterir. Diğer sütunlar aynı değeri daha kısa çizer. Gösterge geçmiş ölçümleri tutmaz ve sesi frekanslara ayırmaz. Sessizlik algılandığında renkli bloklar hemen söner ve 12 sıra gri çizgi kalır.
+
+Yüzde, ayarladığınız seviyeyi gösterir. %100’den %500’e doğru renkler koyulaşır ve yüksek sesler için 12 sıranın üzerinde 3 ek sıra kademeli olarak devreye girer. Ek çizgiler yalnızca ses o yüksekliğe ulaştığında görünür. Saydamlık sabit kalır. Bu görsel ölçekleme ses kazancını değiştirmez.
 
 Genel sekmesindeki [Windows çıkış ölçeri](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudiometerinformation) ana ses kısılmadan önceki sinyali ölçer. Mikrofon sekmesi seçilen girişin düzeyini izler. İki gösterge de yalnızca seviye bilgisi alır ve ses kaydetmez. Sessize alındığında, pencere küçültüldüğünde veya kart gizlendiğinde ölçüm durur.
 
