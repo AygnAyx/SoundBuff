@@ -23,6 +23,7 @@ partial class Ses {
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
   const int Steps=12,ExtraSteps=3,SampleMs=32,FadeMs=500;
+  const double JitterSteps=.30;
   // One live endpoint peak. The side columns only shape the graphic.
   static readonly double[] shape={.34,.56,.84,.68,.5,1,1,.5,.68,.84,.56,.34};
   static readonly int Columns=shape.Length;
@@ -99,6 +100,9 @@ partial class Ses {
    frameMs=nowMs;
    bool fading=fadeUntil!=0;
    if(nowMs>=fadeUntil)fadeUntil=0;
+   // Compare with the last accepted value so a gradual rise still registers.
+   // Silence and full-scale peaks always register on the first reading.
+   if(next>0&&next<1&&Math.Abs(next-level)*(Steps+boost*ExtraSteps)<JitterSteps)next=level;
    if(next==level&&!fading)return;
    level=next;
    if(UpdateHeights()||fading)InvalidateVisual();
@@ -178,7 +182,9 @@ partial class Ses {
     int previous=previousHeights[col];
     if(fadeUntil>frameMs&&previous>h){
      double remaining=(fadeUntil-frameMs)/(double)FadeMs;
-     DrawBlocks(dc,x,blockWidth,step,h,previous,tones[Tone(previous)],opacity*.60*remaining);
+     // Ease only the old color. The current blocks never wait for the fade.
+     double fade=remaining*remaining*(3-2*remaining);
+     DrawBlocks(dc,x,blockWidth,step,h,previous,tones[Tone(previous)],opacity*.70*fade);
     }
    }
   }
