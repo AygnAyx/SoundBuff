@@ -762,7 +762,7 @@ partial class Ses{
    display.Sample(1);
    Assert(quiet>0&&display.PeakHeight==15,"full normal range at 100 percent");
    display.SetLevel(1000);
-   Assert(display.PeakHeight==18,"three extra rows at maximum boost");
+   Assert(display.PeakHeight==20,"five extra rows at maximum boost");
    display.SetLevel(100);
    display.Sample(.1f);
    Assert(display.PeakHeight==quiet,"no previous peak retained");

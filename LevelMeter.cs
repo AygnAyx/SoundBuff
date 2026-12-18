@@ -22,11 +22,11 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Steps=15,ExtraSteps=3,SampleMs=32,FadeMs=500;
+  const int Steps=15,ExtraSteps=5,SampleMs=32,FadeMs=500;
   const double JitterSteps=.30,ColorResponseMs=240;
   const int ShadesPerStop=32;
   // One live endpoint peak. The side columns only shape the graphic.
-  static readonly double[] shape={.34,.56,.84,.68,.5,1,1,.5,.68,.84,.56,.34};
+  static readonly double[] shape={.34,.56,.84,.60,1,1,.60,.84,.56,.34};
   static readonly int Columns=shape.Length;
   readonly int[] heights=new int[Columns];
   readonly int[] previousHeights=new int[Columns];
@@ -181,7 +181,7 @@ partial class Ses {
    dc.PushOpacity(opacity);
    for(int j=start;j<end;j++){
     double y=ActualHeight-(j+1)*step;
-    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-2),2,2);
+    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-Math.Min(2,step*.4)),2,2);
    }
    dc.Pop();
   }
@@ -190,7 +190,7 @@ partial class Ses {
    DrawBlocks(dc,x,width,step,start,normalEnd,Tone(colorHeight),opacity*fade);
    // The 100% row is always red, even for a brief peak. Extra rows grow brighter.
    for(int j=Math.Max(start,normalEnd);j<end;j++){
-    double strength=.40+.15*(j-Steps+1);
+    double strength=.40+.45*(j-Steps+1)/ExtraSteps;
     DrawBlocks(dc,x,width,step,j,j+1,Tone(Steps),strength*fade);
    }
   }
@@ -198,7 +198,7 @@ partial class Ses {
    // Reserve space for extra rows only as the selected boost unlocks them.
    // The live signal never changes the spacing.
    int rows=(int)Math.Round(ScaleHeight);
-   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<rows*4)return;
+   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<rows*3)return;
    double width=(ActualWidth+4)/Columns,step=ActualHeight/rows;
    UpdateTones();
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
@@ -209,7 +209,7 @@ partial class Ses {
     // Lower contrast under the percentage and the Windows / gain readout.
     double opacity=(cfg.Light?.14:.17)+.18*side;
     DrawSignal(dc,x,blockWidth,step,0,h,colorPeak*shape[col],opacity,1);
-    // The three upper rows stay completely transparent when unused.
+    // The extra rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
     int previous=Math.Min(rows,previousHeights[col]);
     if(fadeUntil>frameMs&&previous>h){
