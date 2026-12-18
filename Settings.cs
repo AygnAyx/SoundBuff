@@ -9,9 +9,13 @@ using System.Windows.Automation;
 
 public enum FloatRule { Always, WhenPaused, Never }
 public enum MiniAction { Pin, Mute, Device, Mixer, Settings, Pause, Hide, Exit, None }
+public enum MiniTarget { Auto, General, Mixer, Settings, Sound, Floating, Devices, None }
 public class Preferences {
  public FloatRule HideFloating=FloatRule.WhenPaused;
  public int ButtonLayout;
+ public MiniTarget LeftDouble,RightDouble;
+ public bool ShouldSerializeLeftDouble(){return LeftDouble!=MiniTarget.Auto;}
+ public bool ShouldSerializeRightDouble(){return RightDouble!=MiniTarget.Auto;}
  public MiniAction LeftAction=MiniAction.Device,RightAction=MiniAction.Mixer;
  public bool SetupDone,Calls,HoldLevel,Paused;
  public string UpdateSource="",PreferredOutput="";
@@ -160,6 +164,9 @@ partial class Ses {
   return grid;
  }
  static void Choice(string name,string shown,int[] values,Func<int,string> format,Action<int> set,MiniAction? action=null){
+  Row(name,ChoiceButton(shown,values,format,set,action));
+ }
+ static Button ChoiceButton(string shown,int[] values,Func<int,string> format,Action<int> set,MiniAction? action=null){
   bool floating=floatingTab&&!devicesTab;
   var opener=new Button{Content=FloatingChoiceFace(shown,true,action)};
   FitFloatingChoice(opener);
@@ -167,7 +174,7 @@ partial class Ses {
   opener.Click+=delegate{
    ChoicePopup(opener,shown,values,format,set,floating,action.HasValue).IsOpen=true;
   };
-  Row(name,opener);
+  return opener;
  }
  static Popup ChoicePopup(Button opener,string shown,int[] values,Func<int,string> format,Action<int> set,bool floating,bool mini){
    var items=new StackPanel();
@@ -210,10 +217,55 @@ partial class Ses {
    default:return T("Yok","None");
   }
  }
- static void MiniChoice(string label,MiniAction selected,Action<MiniAction> apply){
+ static MiniTarget ResolveTarget(MiniAction action,MiniTarget selected){
+  if(action==MiniAction.None)return MiniTarget.None;
+  if(selected!=MiniTarget.Auto)return selected;
+  if(action==MiniAction.Device)return MiniTarget.Devices;
+  if(action==MiniAction.Mixer)return MiniTarget.Mixer;
+  if(action==MiniAction.Settings)return MiniTarget.Settings;
+  return MiniTarget.None;
+ }
+ static string TargetLabel(MiniTarget target){
+  switch(target){
+   case MiniTarget.Auto:return T("Otomatik","Automatic");
+   case MiniTarget.General:return T("Genel","General");
+   case MiniTarget.Mixer:return T("Uygulamalar","Applications");
+   case MiniTarget.Settings:return T("Ayarlar","Settings");
+   case MiniTarget.Sound:return T("Ses","Sound");
+   case MiniTarget.Floating:return T("Yüzen düğme","Floating");
+   case MiniTarget.Devices:return T("Aygıtlar","Devices");
+   default:return T("Yok","None");
+  }
+ }
+ const int ShortcutSpacing=FloatChoiceWidth+8;
+ static void ShortcutRows(){
+  var head=new Grid{Height=25};
+  head.Children.Add(new Border{Height=1,Background=BrushOf("edge"),VerticalAlignment=VerticalAlignment.Top});
+  for(int i=0;i<2;i++)head.Children.Add(new TextBlock{
+   Text=i==0?T("Tek tık","Single click"):T("Çift tık","Double click"),FontSize=12,
+   FontWeight=FontWeights.SemiBold,Foreground=BrushOf("sub"),TextAlignment=TextAlignment.Center,
+   Width=FloatChoiceWidth,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,5,(1-i)*ShortcutSpacing,0)});
+  UI<StackPanel>("rows").Children.Add(head);
+  ShortcutRow(T("Sol kısayol","Left button"),cfg.LeftAction,v=>cfg.LeftAction=v,cfg.LeftDouble,v=>cfg.LeftDouble=v);
+  ShortcutRow(T("Sağ kısayol","Right button"),cfg.RightAction,v=>cfg.RightAction=v,cfg.RightDouble,v=>cfg.RightDouble=v);
+ }
+ static void ShortcutRow(string label,MiniAction action,Action<MiniAction> setAction,MiniTarget target,Action<MiniTarget> setTarget){
   var actions=(MiniAction[])Enum.GetValues(typeof(MiniAction));
-  Choice(label,ActionLabel(selected),Array.ConvertAll(actions,a=>(int)a),
-   v=>ActionLabel((MiniAction)v),v=>apply((MiniAction)v),selected);
+  var single=ChoiceButton(ActionLabel(action),Array.ConvertAll(actions,a=>(int)a),
+   v=>ActionLabel((MiniAction)v),v=>setAction((MiniAction)v),action);
+  single.Margin=new Thickness(0,0,ShortcutSpacing,0);
+  Row(label,single);
+  AutomationProperties.SetName(single,label+" · "+T("Tek tık","Single click"));
+  var targets=(MiniTarget[])Enum.GetValues(typeof(MiniTarget));
+  var resolved=ResolveTarget(action,target);
+  var twice=ChoiceButton(TargetLabel(target),Array.ConvertAll(targets,t=>(int)t),
+   v=>TargetLabel((MiniTarget)v),v=>setTarget((MiniTarget)v));
+  twice.Content=FloatingChoiceFace(TargetLabel(resolved),true);
+  twice.IsEnabled=action!=MiniAction.None;
+  twice.ToolTip=(target==MiniTarget.Auto?TargetLabel(target)+" · ":"")+TargetLabel(resolved);
+  twice.HorizontalAlignment=HorizontalAlignment.Right;
+  AutomationProperties.SetName(twice,label+" · "+T("Çift tık","Double click")+" · "+twice.ToolTip);
+  ((Grid)single.Parent).Children.Add(twice);
  }
  static void PreviewFloating(){
   if(panel!=null)panel.CreatePreview(UI<Border>("floatPreview"));
@@ -277,9 +329,8 @@ partial class Ses {
    FitFloatingChoice(reset);
    reset.Click+=delegate{Change(delegate{cfg.Positioned=false;});};
    Row(T("Konumu sıfırla","Reset position"),reset);
-   MiniChoice(T("Sol kısayol","Left small button"),cfg.LeftAction,v=>cfg.LeftAction=v);
-   MiniChoice(T("Sağ kısayol","Right small button"),cfg.RightAction,v=>cfg.RightAction=v);
-   Txt("info").Text=T("Süreler fare ayrıldığında başlar. Düğmeyi yeniden görmek için fareyi aynı konuma getir.","Timers start when you move away. Hover over the same spot to bring it back.");
+   ShortcutRows();
+   Txt("info").Text=T("Otomatik seçilirse çift tık ilgili sekmeyi açar.","Automatic opens the tab linked to the single click.");
   }
  }
  static void Page(bool settings){

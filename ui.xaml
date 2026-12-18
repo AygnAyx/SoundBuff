@@ -156,6 +156,16 @@
  </Border>
  <StackPanel Name="mainVolume">
   <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,14">
+   <Grid>
+   <Grid Name="meterHost" IsHitTestVisible="False" ClipToBounds="True" Height="96" Margin="0,34,0,0" VerticalAlignment="Top">
+    <Grid.OpacityMask>
+     <RadialGradientBrush Center=".5,.85" GradientOrigin=".5,.85" RadiusX=".38" RadiusY=".26">
+      <GradientStop Color="#55FFFFFF" Offset="0"/>
+      <GradientStop Color="#77FFFFFF" Offset=".65"/>
+      <GradientStop Color="White" Offset="1"/>
+     </RadialGradientBrush>
+    </Grid.OpacityMask>
+   </Grid>
    <StackPanel>
     <Grid Height="32">
      <TextBlock Name="levelTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -191,6 +201,7 @@
    </Grid>
    <UniformGrid Rows="1" Height="36" Margin="-3,0"><Button Name="p0" Margin="3,0"/><Button Name="p1" Margin="3,0"/><Button Name="p2" Margin="3,0"/><Button Name="p3" Margin="3,0"/><Button Name="p4" Margin="3,0"/></UniformGrid>
    </StackPanel>
+   </Grid>
   </Border>
  </StackPanel>
  <Grid Name="appVolume" Height="524" Visibility="Collapsed">

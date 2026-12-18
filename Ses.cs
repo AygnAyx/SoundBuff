@@ -272,6 +272,7 @@ partial class Ses {
     b.IsEnabled=CanAdjust&&presets[i]>=Min&&presets[i]<=MaxLevel&&MaxLevel>Min;
    }
    Preview(Level);
+   meter.Sync();
    if(panel!=null){panel.Update();if(floatingTab&&UI<Border>("floatPreview").IsVisible)PreviewFloating();}
    if(quick!=null&&quick.IsVisible)UpdateQuick();
    if(tray!=null)tray.Text="SoundBuff   "+VolumeSummary();
@@ -378,7 +379,7 @@ partial class Ses {
   Btn("power").Click+=delegate{TogglePower();};
   BindGuard();
   BindBalance();BindSound();
-  BindMixer();
+  BindMixer();BindMeter();
   Btn("power").MouseEnter+=delegate{GlowLogo(true);};
   Btn("power").MouseLeave+=delegate{GlowLogo(false);};
   Btn("resumeCancel").Click+=delegate{EndPrompt();};

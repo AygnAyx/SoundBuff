@@ -121,26 +121,54 @@ partial class Ses {
   }
   internal void Start(){timer.Start();}
   internal void Stop(){timer.Stop();if(mixWin!=null)mixWin.Close();source.RemoveHook(Hook);win.Close();}
+  MiniTarget Destination(Button button,MiniAction action){
+   return ResolveTarget(action,button==leftMini||button==previewLeft?cfg.LeftDouble:cfg.RightDouble);
+  }
   void BindMini(Button button,Func<MiniAction> assigned){
-   // Keep the first click responsive. Navigate on the second release so
-   // the pointer is no longer pressed when the floating window disappears.
-   bool jump=false;
-   button.PreviewMouseLeftButtonDown+=(sender,e)=>{jump=e.ClickCount==2;};
+   // Flyouts can open immediately. Defer a conflicting action (especially
+   // quit) until Windows' double-click interval expires.
+   var wait=new DispatcherTimer();
+   MiniAction pending=MiniAction.None;
+   wait.Tick+=delegate{
+    wait.Stop();
+    if(assigned()==pending)RunMini(pending);
+   };
+   win.IsVisibleChanged+=delegate{if(!win.IsVisible)wait.Stop();};
+   bool twice=false;
+   button.PreviewMouseLeftButtonDown+=(sender,e)=>{
+    twice=e.ClickCount==2;
+    if(twice)wait.Stop();
+   };
    button.Click+=delegate{
-    bool twice=jump;jump=false;
-    RunMini(assigned(),twice);
+    var action=assigned();
+    var target=Destination(button,action);
+    bool jump=twice;twice=false;
+    if(target!=MiniTarget.None&&jump){OpenTarget(target);return;}
+    if(target!=MiniTarget.None&&action!=MiniAction.Device&&action!=MiniAction.Mixer&&
+       !(action==MiniAction.Settings&&target==MiniTarget.Settings)){
+     pending=action;
+     wait.Interval=TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime);
+     wait.Start();return;
+    }
+    RunMini(action);
    };
   }
-  void RunMini(MiniAction action,bool twice=false){
-   if(!CanFloat||cfg.Paused||busy||!win.IsVisible)return;
-   if(action==MiniAction.Settings||twice&&(action==MiniAction.Device||action==MiniAction.Mixer)){
-    Open();
-    if(action==MiniAction.Device)DeviceSettings(ActiveKey);
-    else if(action==MiniAction.Mixer){Page(false);ShowApps(true);}
-    else{section=Section.App;Page(true);}
-    return;
+  void OpenTarget(MiniTarget target){
+   if(!CanFloat||cfg.Paused||busy||!win.IsVisible||target==MiniTarget.None)return;
+   Open();
+   switch(target){
+    case MiniTarget.General:Page(false);break;
+    case MiniTarget.Mixer:Page(false);ShowApps(true);break;
+    case MiniTarget.Devices:DeviceSettings(ActiveKey);break;
+    case MiniTarget.Sound:SoundPage(null);break;
+    case MiniTarget.Floating:section=Section.Floating;Page(true);break;
+    case MiniTarget.Settings:section=Section.App;Page(true);break;
    }
+  }
+  void RunMini(MiniAction action){
+   if(!CanFloat||cfg.Paused||busy||!win.IsVisible)return;
    switch(action){
+    case MiniAction.Settings:OpenTarget(MiniTarget.Settings);return;
     case MiniAction.Pin:cfg.Manual=!cfg.Manual;break;
     case MiniAction.Mute:ToggleMute();return;
     case MiniAction.Device:
@@ -168,8 +196,8 @@ partial class Ses {
    button.IsEnabled=action!=MiniAction.Mute||master>=0;
    if(action==MiniAction.Pin)hint=cfg.Manual?T("Konumu sabitle","Lock position"):T("Sabitlemeyi kaldır","Unlock position");
    if(action==MiniAction.Mute)hint=MuteLabel();
-   if(action==MiniAction.Device)hint+=T("\nÇift tıkla · Aygıt ayarları","\nDouble-click · Device settings");
-   if(action==MiniAction.Mixer)hint+=T("\nÇift tıkla · Uygulamalar","\nDouble-click · Applications");
+   var target=Destination(button,action);
+   if(target!=MiniTarget.None)hint+=T("\nÇift tıkla · ","\nDouble-click · ")+TargetLabel(target);
    button.ToolTip=hint;
    System.Windows.Automation.AutomationProperties.SetName(button,hint);
    button.Background=BrushOf(action==MiniAction.Exit?"miniExit":warning?"miniMute":selected?"miniActive":"miniFill");
@@ -435,6 +463,17 @@ partial class Ses {
    click(leftMini,1);click(leftMini,2);
    click(rightMini,1);click(rightMini,2);
    Assert(!w.IsVisible&&win.IsVisible&&Master.Muted==muted&&cfg.Manual==manual,"mute and pin stay on floating panel");
+   cfg.LeftAction=MiniAction.Exit;cfg.LeftDouble=MiniTarget.Sound;
+   cfg.RightAction=MiniAction.Device;cfg.RightDouble=MiniTarget.Floating;
+   Persist();ReadSettings();Update();
+   Assert(cfg.LeftDouble==MiniTarget.Sound&&cfg.RightDouble==MiniTarget.Floating,"double click choices saved separately");
+   click(leftMini,1);Assert(!exiting&&!w.IsVisible,"wait for second click before destructive single action");
+   click(leftMini,2);Assert(!exiting&&soundTab&&UI<StackPanel>("options").IsVisible,"custom left double click");
+   ToTray();click(rightMini,1);click(rightMini,2);
+   Assert(floatingTab&&UI<StackPanel>("options").IsVisible&&!FlyoutOpen,"custom right double click");
+   Page(false);ToTray();cfg.RightDouble=MiniTarget.None;Update();
+   click(rightMini,1);click(rightMini,2);Assert(!w.IsVisible&&!FlyoutOpen,"disable double navigation");
+   cfg.LeftDouble=cfg.RightDouble=MiniTarget.Auto;
    cfg.LeftAction=MiniAction.Device;cfg.RightAction=MiniAction.Mixer;section=Section.App;Update();
   }
   void CheckMixer(Point center,Point away){

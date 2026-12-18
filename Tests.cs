@@ -98,12 +98,15 @@ partial class Ses{
  static void CheckFloatChoices(string fileName){
   var rows=UI<StackPanel>("rows");
   w.UpdateLayout();
-  var buttons=rows.Children.OfType<Grid>().Select(r=>r.Children.OfType<Button>().Single()).ToArray();
-  Assert(buttons.Length==8&&buttons.All(b=>b.ActualWidth==FloatChoiceWidth&&b.ActualHeight==FloatChoiceHeight),"compact floating choices");
+  var buttons=rows.Children.OfType<Grid>().SelectMany(r=>r.Children.OfType<Button>()).ToArray();
+  Assert(buttons.Length==10&&buttons.All(b=>b.ActualWidth==FloatChoiceWidth&&b.ActualHeight==FloatChoiceHeight),"compact floating choices");
   foreach(Grid row in rows.Children){
-   var button=row.Children.OfType<Button>().Single();
+   var controls=row.Children.OfType<Button>().ToArray();
+   if(controls.Length==0)continue;
    var label=row.Children.OfType<TextBlock>().Single();
-   Assert(label.DesiredSize.Width+8<=button.TranslatePoint(new Point(),row).X,"setting label fits");
+   Assert(label.DesiredSize.Width+8<=controls[0].TranslatePoint(new Point(),row).X,"setting label fits");
+   if(controls.Length==2)Assert(controls[0].TranslatePoint(new Point(FloatChoiceWidth,0),row).X+7<=
+    controls[1].TranslatePoint(new Point(),row).X,"double click choice fits");
   }
   var limits=new[]{100,125,150,200,250,300,400,500,600,750,1000};
   var capPopup=ChoicePopup(buttons[0],P(1000),limits,P,v=>{},false,false);
@@ -115,7 +118,7 @@ partial class Ses{
   var last=(Button)((StackPanel)capList.Content).Children[limits.Length-1];
   Assert(last.TranslatePoint(new Point(0,last.ActualHeight),capList).Y<=capList.ActualHeight+1&&last.ActualWidth>=FloatChoiceWidth,"last limit fits");
   var values=(MiniAction[])Enum.GetValues(typeof(MiniAction));
-  var popup=ChoicePopup(buttons.Last(),ActionLabel(MiniAction.Mixer),Array.ConvertAll(values,x=>(int)x),v=>ActionLabel((MiniAction)v),v=>{},true,true);
+  var popup=ChoicePopup(buttons[8],ActionLabel(MiniAction.Mixer),Array.ConvertAll(values,x=>(int)x),v=>ActionLabel((MiniAction)v),v=>{},true,true);
   var panelFace=(Border)popup.Child;
 
   panelFace.Measure(new Size(400,500));panelFace.Arrange(new Rect(panelFace.DesiredSize));panelFace.UpdateLayout();
@@ -472,6 +475,20 @@ partial class Ses{
   RenderHomeOutputs();Refresh(true);
   ShowApps(false);
  }
+ static void CheckLevelMeter(){
+  Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==96,"meter behind controls");
+  foreach(float sample in new[]{.014f,.04f,.12f,.29f,.8f,.32f,.1f,.025f,.16f,.61f,.95f,.22f,.015f,.07f,.02f}){
+   meter.Sample(sample);meter.Sample(0);meter.Sample(0);
+  }
+  Assert(meter.Signal,"peaks visible");
+  Shot("levelMeter");CheckRenderScales((FrameworkElement)w.Content);
+  cfg.Light=true;Theme();Labels();RenderHomeOutputs();Refresh(true);meter.InvalidateVisual();Shot("levelMeterLight");
+  cfg.Light=false;Theme();Labels();RenderHomeOutputs();Refresh(true);
+  for(int i=0;i<45;i++)meter.Sample(0);
+  Assert(!meter.Signal,"silence clears peak history");
+  meter.Sample(1);meter.Sample(1);meter.Sample(1);meter.Stop();
+  Assert(!meter.Signal,"meter reset on stop");
+ }
  static void CheckGuard(){
   var toggle=UI<CheckBox>("guardOn");
   string baseline=File.ReadAllText(ManagedFile);
@@ -483,6 +500,7 @@ partial class Ses{
   Assert(UI<ScrollViewer>("home").IsVisible,"switch stays on home");
   Assert(ActiveProfile.Guard&&toggle.IsChecked==true&&Txt("homeGuardProfile").Text==GuardName(0),"home switch enables settings");
   ApplyLevel(100,false);Shot("guardHome");CheckWindowFit();
+  CheckLevelMeter();
   CheckApps();CheckRouting();
   shortcut.IsChecked=false;shortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(!ActiveProfile.Guard&&toggle.IsChecked==false,"home switch disables settings");

@@ -18,7 +18,11 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 ## Yüzen düğme
 
-Ayarlar → Yüzen düğme bölümünden sol ve sağ kısayolu ayrı ayrı seçebilirsiniz. **Aygıt seç** ve **Ses düzeyi karıştırıcısı** tek tıklamayla küçük listeyi açar. Çift tıklamayla aygıt kısayolu **Ayarlar → Aygıtlar** sayfasına, karıştırıcı ise **Uygulamalar** sekmesine götürür. **Ayarlar** kısayolu doğrudan uygulama ayarlarını açar. Sessize alma ve sabitleme pencere açmadan çalışır.
+**Ayarlar → Yüzen düğme** bölümünde sol ve sağ kısayolların tek tık görevini ve çift tık hedefini ayrı ayrı seçebilirsiniz. Çift tık menüsünden **Yok** seçerseniz pencereye geçiş kapanır. **Otomatik** seçildiğinde aygıt düğmesi Aygıtlar sayfasını, karıştırıcı Uygulamalar sekmesini açar. Sessize alma ve sabitleme varsayılan olarak pencere açmaz. Kısayola özel bir sekme atarsanız uygulamayı kapatma gibi işlemler çift tıklama süresi dolduğunda gerçekleşir.
+
+## Canlı ses göstergesi
+
+Genel sekmesinde yüzde değeri ayarlanan seviyeyi gösterir. Arkadaki 15 sütun varsayılan çıkışın son yaklaşık 1,5 saniyedeki sinyal tepelerini soldan sağa sıralar. Yeni örnekler sağda görünür. [Windows çıkış ölçeri](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudiometerinformation) ana ses kısılmadan önceki sinyali ölçer. Gösterge mikrofon kullanmaz veya ses kaydetmez. Sessize alındığında, pencere küçültüldüğünde veya kart gizlendiğinde ölçüm durur.
 
 ## Derleme
 
