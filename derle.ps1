@@ -1,4 +1,4 @@
-﻿param([switch]$RebuildDynamics,[string]$Zig="zig")
+﻿param([string]$SpeexSource="",[switch]$RebuildDynamics,[string]$Zig="zig")
 $ErrorActionPreference="Stop"
 $net="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 Set-Location $PSScriptRoot
@@ -6,7 +6,13 @@ if($RebuildDynamics -or !(Test-Path -LiteralPath .\SesArtiDynamics.dll)){
  & $Zig cc -target x86_64-windows-gnu -Os -shared -s -Wall Dynamics.c -o SesArtiDynamics.dll
  if($LASTEXITCODE){throw "Dynamics build failed"}
 }
-& "$net\csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /win32icon:ses.ico /out:SoundBuff.exe /resource:SesArtiDynamics.dll,SesArtiDynamics.dll /resource:ui.xaml,ui.xaml /resource:float.xaml,float.xaml /reference:"$net\WPF\PresentationFramework.dll" /reference:"$net\WPF\PresentationCore.dll" /reference:"$net\WPF\WindowsBase.dll" /reference:System.Net.Http.dll /reference:System.Runtime.Serialization.dll /reference:Microsoft.CSharp.dll /reference:System.Xaml.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll AudioCheck.cs Microphone.cs MicStream.cs MicPanel.cs LevelMeter.cs PeakBars.cs MonoAudio.cs Balance.cs Sound.cs SessionAudio.cs AppRouting.cs ProcessAudio.cs RoutingMixer.cs RoutePicker.cs Mixer.cs MixerMaster.cs Hotkeys.cs Endpoints.cs Profiles.cs DeviceUI.cs PreferredOutput.cs OutputMenu.cs Float.cs FloatMixer.cs Settings.cs AppOptions.cs Tests.cs ShellUI.cs Guard.cs Ses.cs
+if($SpeexSource){
+ $src=(Resolve-Path -LiteralPath $SpeexSource).Path
+ $units=@("mdf","preprocess","filterbank","fftwrap","smallft") | ForEach-Object {Join-Path $src "libspeexdsp/$_.c"}
+ & $Zig cc -target x86_64-windows-gnu -O2 -s -shared "-I$src/include" "-I$src/libspeexdsp" -DFLOATING_POINT -DUSE_SMALLFT '-DEXPORT=' @units Voice.c -o SoundBuffVoice.dll
+ if($LASTEXITCODE){throw "Voice build failed"}
+}
+& "$net\csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /win32icon:ses.ico /out:SoundBuff.exe /resource:SesArtiDynamics.dll,SesArtiDynamics.dll /resource:SoundBuffVoice.dll,SoundBuffVoice.dll /resource:SpeexDSP-LICENSE.txt,SpeexDSP-LICENSE.txt /resource:ui.xaml,ui.xaml /resource:float.xaml,float.xaml /reference:"$net\WPF\PresentationFramework.dll" /reference:"$net\WPF\PresentationCore.dll" /reference:"$net\WPF\WindowsBase.dll" /reference:System.Net.Http.dll /reference:System.Runtime.Serialization.dll /reference:Microsoft.CSharp.dll /reference:System.Xaml.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll AudioCheck.cs Voice.cs MicSettings.cs HoldKey.cs Microphone.cs MicStream.cs MicPanel.cs LevelMeter.cs PeakBars.cs MonoAudio.cs Balance.cs Sound.cs SessionAudio.cs AppRouting.cs ProcessAudio.cs RoutingMixer.cs RoutePicker.cs Mixer.cs MixerMaster.cs Hotkeys.cs Endpoints.cs Profiles.cs DeviceUI.cs PreferredOutput.cs OutputMenu.cs Float.cs FloatMixer.cs Settings.cs AppOptions.cs Tests.cs ShellUI.cs Guard.cs Ses.cs
 if($LASTEXITCODE){throw "Derleme başarısız"}
 
 

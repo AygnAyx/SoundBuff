@@ -13,12 +13,17 @@ partial class Ses {
   UI<Grid>("micMeterHost").Children.Add(micMeter);
   micMeter.IsVisibleChanged+=delegate{micMeter.Sync();};
   UI<Slider>("micGain").Template=slider.Template;
-  UI<Slider>("micGain").ValueChanged+=(s,e)=>ChangeMic((int)Math.Round(e.NewValue));
+  UI<Slider>("micGain").ValueChanged+=(s,e)=>ChangeMic(AppPercent(e.NewValue));
   Btn("micLevels").Click+=delegate{ShowApps(false,true);};
   Btn("micDevice").Click+=delegate{PickInput();};
   Btn("micMute").Click+=delegate{ChangeMic(-1,true);};
-  Btn("micMinus").Click+=delegate{if(micState!=null)ChangeMic(Math.Max(0,micState.Level-cfg.Step));};
-  Btn("micPlus").Click+=delegate{if(micState!=null)ChangeMic(Math.Min(100,micState.Level+cfg.Step));};
+  Btn("micMinus").Click+=delegate{if(micState!=null)ChangeMic(Math.Max(0,MicLevel-cfg.Step));};
+  Btn("micPlus").Click+=delegate{if(micState!=null)ChangeMic(Math.Min(cfg.MicBoost?1000:100,MicLevel+cfg.Step));};
+  Btn("micSettingsTab").Click+=delegate{OpenMicSettings();};
+  Btn("openNoise").Click+=delegate{OpenMicSettings();};
+  UI<CheckBox>("micNoiseOn").Click+=delegate{
+   cfg.MicNoise=UI<CheckBox>("micNoiseOn").IsChecked==true;Persist();UpdateVoice();DrawMic();
+  };
   Btn("micTest").Click+=delegate{TestMic();};
   Btn("micHelp").Click+=delegate{MicHelp();};
   UI<CheckBox>("virtualMic").Click+=delegate{
@@ -46,7 +51,7 @@ partial class Ses {
    AutomationProperties.SetName(choice,title);
    Pick(choice,cfg.MicId==path);
    choice.Click+=delegate{
-    pop.IsOpen=false;StopPreview();StopFeeds();cfg.MicId=path;micError=null;Persist();PollMic(true);
+    pop.IsOpen=false;ReleaseHold();StopPreview();StopFeeds();cfg.MicId=path;micError=null;Persist();PollMic(true);
    };
    rows.Children.Add(choice);
   }
@@ -66,23 +71,23 @@ partial class Ses {
   try{
    var source=SelectedInput();
    bool ok=micState!=null,enabled=ok&&!cfg.Paused,muted=ok&&micState.Muted;
-   int level=ok?micState.Level:0;
+   int level=MicLevel;
    string label=source==null?T("Giriş aygıtı bulunamadı","Input unavailable"):InputName(source);
    if(source!=null&&cfg.MicId=="")label=T("Varsayılan","Default")+" · "+label;
    if(source==null&&inputs.Count>0)label=T("Bir giriş aygıtı seç","Select an input device");
    Txt("micName").Text=label;Tip("micDevice",label);
    Tip("micPlus",T("Mikrofon sesini artır","Increase input volume"));Tip("micMinus",T("Mikrofon sesini azalt","Decrease input volume"));
-   Btn("micPlus").IsEnabled=enabled&&level<100;Btn("micMinus").IsEnabled=enabled&&level>0;
+   Btn("micPlus").IsEnabled=enabled&&level<(cfg.MicBoost?1000:100);Btn("micMinus").IsEnabled=enabled&&level>0;
    Txt("micValue").Text=ok?P(muted?0:level):"—";
    Txt("micValue").Foreground=enabled&&!muted?new SolidColorBrush(ReadingColor(level)):BrushOf("sub");
    var bar=UI<Slider>("micGain");
    AutomationProperties.SetName(bar,T("Mikrofon ses seviyesi","Microphone volume"));
-   if(!bar.IsMouseCaptureWithin)bar.Value=level;
+   PaintMicBar(bar,level);
    bar.IsEnabled=enabled;bar.Opacity=muted||!enabled?.4:1;
-   Txt("micMin").Text=P(0);Txt("micMid").Text=P(50);Txt("micMax").Text=P(100);
-   Btn("micMute").IsEnabled=enabled;Pick(Btn("micMute"),muted);
+
+   Btn("micMute").IsEnabled=enabled&&!TalkArmed&&holding==null;Pick(Btn("micMute"),muted);
    Txt("micMuteIcon").Text=muted?"\uEC54":"\uE720";
-   Txt("micMuteLabel").Text=muted?T("Mikrofonu aç","Unmute mic"):T("Sessize al","Mute mic");
+   Txt("micMuteLabel").Text=TalkArmed?T("Bas-konuş","Push-to-talk"):muted?T("Mikrofonu aç","Unmute mic"):T("Sessize al","Mute mic");
    Tip("micMute",Txt("micMuteLabel").Text);
    bool testingMic=previewMic!=null;
    Btn("micTest").IsEnabled=testingMic||enabled&&!muted&&level>0&&!Master.Muted&&master>0;
@@ -91,9 +96,11 @@ partial class Ses {
    Tip("micTest",Txt("micTestLabel").Text);Pick(Btn("micTest"),testingMic);
    Txt("micHint").Text=micError??(cfg.Paused?T("SoundBuff pasif.","SoundBuff is paused."):
     !ok?(inputs.Count==0?T("Mikrofonu bağla veya Windows’ta etkinleştir.","Connect or enable a microphone in Windows."):T("Bağlı bir mikrofon seç.","Choose a connected microphone.")):
+    (testingMic&&previewMic.EchoUnavailable||feeds.Values.Any(f=>f.EchoUnavailable))?T("Yankı için varsayılan çıkışa erişilemiyor.","Echo reference unavailable."):
     testingMic?(previewMic.Playing?T("Varsayılan çıkıştan çalınıyor…","Playing on the default output…"):T("Şimdi konuş · 3 saniye dinleniyor…","Speak now · Listening for 3 seconds…")):
     muted?T("Mikrofon kapalı · Kayıtlı düzey ","Mic muted · Saved level ")+P(level):
     Master.Muted||master<=0?T("Test için varsayılan çıkışın sesini aç.","Unmute the default output to test."):
+    level>100?T("Yükseltme yalnızca testte ve sanal girişlerde geçerli.","Boost applies only to tests and virtual inputs."):
     T("Test, 3 saniyelik sesi varsayılan çıkıştan çalar.","The test plays 3 seconds on the default output."));
    micMeter.Sync();
    Txt("micAppsTitle").Text=T("Uygulamalar","Applications");

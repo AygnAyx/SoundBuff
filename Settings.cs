@@ -8,7 +8,7 @@ using System.Xml.Serialization;
 using System.Windows.Automation;
 
 public enum FloatRule { Always, WhenPaused, Never }
-public enum MiniAction { Pin, Mute, Device, Mixer, Settings, Pause, Hide, Exit, None }
+public enum MiniAction { Pin, Mute, Device, Mixer, Settings, Pause, Hide, Exit, None, Microphone }
 public enum MiniTarget { Auto, General, Mixer, Settings, Sound, Floating, Devices, None }
 public class Preferences {
  public FloatRule HideFloating=FloatRule.WhenPaused;
@@ -24,6 +24,13 @@ public class Preferences {
  public bool ShareApps;
  public string MicId="";
  public bool VirtualMic;
+ [System.ComponentModel.DefaultValue(false)] public bool MicNoise,MicGate,MicAuto,MicCompressor,MicBoost,MicEcho;
+ [System.ComponentModel.DefaultValue(-45)] public int MicGateDb=-45;
+ [System.ComponentModel.DefaultValue(-20)] public int MicNoiseDb=-20;
+ [System.ComponentModel.DefaultValue(100)] public int MicExtra=100;
+ [System.ComponentModel.DefaultValue(1)] public int HoldMode=1;
+ public string BoostInput="";
+ public bool ShouldSerializeBoostInput(){return !String.IsNullOrEmpty(BoostInput);}
  public System.Collections.Generic.List<AppLevel> MicLevels=new System.Collections.Generic.List<AppLevel>();
  public bool ShouldSerializeMicId(){return !String.IsNullOrEmpty(MicId);}
  public bool ShouldSerializeMicLevels(){return MicLevels.Count>0;}
@@ -48,7 +55,7 @@ public class Preferences {
 partial class Ses {
  static Preferences cfg=new Preferences();
  static string prefs;
- enum Section { App, Appearance, Volume, Sound, Devices, Meters, Floating, Shortcuts }
+ enum Section { App, Appearance, Volume, Sound, Devices, Meters, Floating, Shortcuts, Mic }
  static bool mouseShortcuts,foregroundKeys;
  static bool shortcutsTab{get{return section==Section.Shortcuts;}}
  static bool showFloatPreview{get{return floatingTab||shortcutsTab&&mouseShortcuts;}}
@@ -129,12 +136,13 @@ partial class Ses {
   Btn("mouseMode").Content=T("Yüzen düğme","Floating button");
   Btn("appTab").Content=T("Uygulama","Application");
   Btn("soundTab").Content=T("Ses işleme","Processing");
+  Btn("micSettingsTab").Content=T("Mikrofon","Microphone");
   Btn("floatTab").Content=T("Yüzen düğme","Floating");
  }
  static string rowGroup="rows";
  static void Row(string name,Control c){
   var rows=UI<StackPanel>(rowGroup);
-  Grid row=new Grid{Height=devicesTab?36:shortcutsTab||section==Section.Meters?40:48};
+  Grid row=new Grid{Height=devicesTab?36:shortcutsTab&&!mouseShortcuts&&!foregroundKeys?36:shortcutsTab||section==Section.Meters?40:section==Section.Mic?46:48};
   if(rows.Children.Count>0)row.Children.Add(new Border{Height=1,Background=BrushOf("edge"),VerticalAlignment=VerticalAlignment.Top});
   row.Children.Add(new TextBlock{Text=name,FontSize=13,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium});
   c.HorizontalAlignment=HorizontalAlignment.Right;c.VerticalAlignment=VerticalAlignment.Center;
@@ -156,6 +164,7 @@ partial class Ses {
  }
  static string ShortActionLabel(MiniAction action){
   switch(action){
+   case MiniAction.Microphone:return T("Mikrofon","Mic");
    case MiniAction.Pin:return T("Sabitle","Pin");
    case MiniAction.Device:return T("Aygıt","Output");
    case MiniAction.Mixer:return T("Karıştırıcı","Mixer");
@@ -227,6 +236,7 @@ partial class Ses {
  static string ActionLabel(MiniAction action){
   switch(action){
    case MiniAction.Pin:return T("Sabitleme","Pin position");
+   case MiniAction.Microphone:return T("Mikrofon aç / kapat","Toggle microphone");
    case MiniAction.Mute:return T("Sessize al","Mute");
    case MiniAction.Device:return T("Aygıt seç","Select output");
    case MiniAction.Mixer:return T("Ses düzeyi karıştırıcısı","Volume mixer");
@@ -292,7 +302,7 @@ partial class Ses {
  }
  static void Rows(){
   CancelCapture();
-  string[] tabs={"appTab","appearanceTab","volumeTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab"};
+  string[] tabs={"appTab","appearanceTab","volumeTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab","micSettingsTab"};
   for(int i=0;i<tabs.Length;i++){
    var tab=Btn(tabs[i]);bool selected=(int)section==i;
    tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
@@ -317,8 +327,9 @@ partial class Ses {
   UI<Border>("standardPanel").Visibility=devicesTab||soundTab||section==Section.Volume?Visibility.Collapsed:Visibility.Visible;
   UI<StackPanel>("devicePanel").Visibility=devicesTab?Visibility.Visible:Visibility.Collapsed;
   UI<Grid>("soundCards").Visibility=soundTab?Visibility.Visible:Visibility.Collapsed;
-  Txt("info").Visibility=section==Section.Meters||shortcutsTab||floatingTab?Visibility.Visible:Visibility.Collapsed;
+  Txt("info").Visibility=section==Section.Mic||section==Section.Meters||shortcutsTab||floatingTab?Visibility.Visible:Visibility.Collapsed;
   rowGroup="rows";
+  if(section==Section.Mic){MicrophoneRows();return;}
   if(shortcutsTab){
    if(mouseShortcuts){
     ShortcutRows();

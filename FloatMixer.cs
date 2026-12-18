@@ -27,6 +27,7 @@ partial class Ses {
  }
  static string MiniSymbol(MiniAction action){
   switch(action){
+   case MiniAction.Microphone:return micState!=null&&micState.Muted?"\uEC54":"\uE720";
    case MiniAction.Device:return "\uE7F5";
    case MiniAction.Settings:return "\uE713";
    case MiniAction.Pin:return "\uE718";

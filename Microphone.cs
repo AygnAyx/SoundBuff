@@ -119,9 +119,9 @@ partial class Ses {
     if(feeds.TryGetValue(slot,out stream)){
      if(stream.Input!=micState.Path){stream.Dispose();feeds.Remove(slot);}
      else if(stream.Failed){micError=T("Sanal bağlantı kurulamadı. Giriş ve çıkışı kontrol et.","Virtual connection failed. Check both devices.");continue;}
-     else if(!stream.Finished){stream.Renew(gain);continue;}
+     else if(!stream.Finished){stream.Effects=Effects();stream.Renew(gain);continue;}
     }
-    feeds[slot]=new MicStream(micState.Path,target,gain,false);
+    feeds[slot]=new MicStream(micState.Path,target,gain,false,Effects());
    }
   }
   foreach(var slot in feeds.Keys.Except(keep).ToArray()){feeds[slot].Dispose();feeds.Remove(slot);}
@@ -129,6 +129,7 @@ partial class Ses {
  static void PollMic(bool refresh=false){
   if(exiting)return;
   if(!testing){
+   PollHoldAndButton();
    if(!micTab&&(!cfg.VirtualMic||cfg.Paused||cfg.MicLevels.Count==0)){
     if(feeds.Count>0)StopFeeds();
     return;
@@ -141,6 +142,9 @@ partial class Ses {
      try{micState=Master.Input(cfg.MicId);inputUnavailable=false;}
      catch(COMException){micState=null;inputUnavailable=true;missingUntil=DateTime.UtcNow.AddSeconds(1);}
     }
+    if(micState!=null&&micState.Level<100&&cfg.BoostInput==micState.Path&&cfg.MicExtra>100){
+     cfg.MicExtra=100;cfg.BoostInput="";Persist();
+    }
     ReadListeners();
    }catch{micState=null;listeners.Clear();}
    if(previewMic!=null){
@@ -152,11 +156,20 @@ partial class Ses {
   if(micTab)DrawMic();
  }
  static void ChangeMic(int value,bool toggle=false){
-  if(micState==null||cfg.Paused||paintingMic)return;
+  if(micState==null||cfg.Paused||paintingMic||toggle&&(TalkArmed||holding!=null))return;
   micError=null;
   try{
-   if(testing){if(toggle)micState.Muted=!micState.Muted;else micState.Level=value;}
-   else micState=Master.Input(micState.Path,value,toggle);
+   int system=Math.Min(100,value);
+   if(!testing&&system==100&&micState.Level==100)system=-1;
+   if(testing){if(toggle)micState.Muted=!micState.Muted;else micState.Level=system;}
+   else micState=Master.Input(micState.Path,system,toggle);
+   if(!toggle){
+    int extra=cfg.MicBoost&&micState.Level==100?Math.Max(100,Math.Min(value,1000)):100;
+    if(extra!=cfg.MicExtra||extra>100&&cfg.BoostInput!=micState.Path){
+     cfg.MicExtra=extra;cfg.BoostInput=extra>100?micState.Path:"";
+     mixDirty=true;mixSave.Stop();mixSave.Start();UpdateVoice();
+    }
+   }
    if(micState.Muted||micState.Level==0)StopPreview();
    SyncFeeds();
   }catch{micError=T("Mikrofon ayarlanamadı.","Cannot adjust this input.");}
@@ -170,7 +183,7 @@ partial class Ses {
   if(micState==null||micState.Muted||micState.Level==0)return;
   micError=null;previewOutput=deviceId;
   // Compensate for SoundBuff's output boost without writing Windows volume.
-  previewMic=new MicStream(micState.Path,ActiveKey,.8f/Math.Max(1,Level/100f),true);
+  previewMic=new MicStream(micState.Path,ActiveKey,.8f/Math.Max(1,Level/100f),true,Effects());
   DrawMic();
  }
  static void ToggleAppMic(string key){

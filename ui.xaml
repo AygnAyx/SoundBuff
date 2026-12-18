@@ -208,8 +208,8 @@
   </Border>
  </StackPanel>
  <Grid Name="micPanel" Height="524" Visibility="Collapsed">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,14">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="56"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,12">
    <StackPanel>
     <Button Name="micDevice" HorizontalContentAlignment="Stretch" Height="38" Padding="12,0">
      <Grid>
@@ -218,14 +218,16 @@
       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12"/>
      </Grid>
     </Button>
-    <Grid Height="96" Margin="0,6,0,0">
+    <Grid Height="78" Margin="0,4,0,0">
      <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
      <Button Name="micMinus" Width="44" Height="44" HorizontalAlignment="Left" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
      <TextBlock Name="micValue" FontSize="48" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      <Button Name="micPlus" Width="44" Height="44" HorizontalAlignment="Right" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
     </Grid>
-    <Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="28" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
-    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="3,0,3,12">
+    <Grid><Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="28" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
+     <Border Name="micMark" Visibility="Collapsed" Background="{DynamicResource ink}" Height="14" Width="2" IsHitTestVisible="False"/>
+    </Grid>
+    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="3,0,3,7">
      <TextBlock Name="micMin"/><TextBlock Name="micMid" HorizontalAlignment="Center"/><TextBlock Name="micMax" HorizontalAlignment="Right"/>
     </Grid>
     <UniformGrid Rows="1" Height="36" Margin="-3,0">
@@ -239,7 +241,17 @@
     <TextBlock Name="micHint" Margin="0,9,0,0" TextAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap"/>
    </StackPanel>
   </Border>
-  <Border Grid.Row="1" Margin="0,12,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,12,16,12">
+  <Grid Grid.Row="1" Margin="0,9,0,0">
+   <Button Name="openNoise" Background="{DynamicResource card}" HorizontalContentAlignment="Stretch" Padding="16,0,68,0">
+    <Grid>
+     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="17" Text="&#xE767;" VerticalAlignment="Center" Foreground="{DynamicResource accent}"/>
+     <TextBlock Name="micNoiseTitle" Margin="28,0,0,0" FontSize="14" VerticalAlignment="Center"/>
+     <TextBlock Name="micNoiseState" Foreground="{DynamicResource sub}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+    </Grid>
+   </Button>
+   <CheckBox Name="micNoiseOn" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
+  </Grid>
+  <Border Grid.Row="2" Margin="0,9,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,6,16,6">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <TextBlock Name="micAppsTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -247,7 +259,7 @@
      <TextBlock Name="virtualTitle" Foreground="{DynamicResource sub}" Margin="0,0,9,0" FontSize="12" VerticalAlignment="Center"/>
      <CheckBox Name="virtualMic" VerticalAlignment="Center"/>
     </StackPanel>
-    <Grid Grid.Row="1" Margin="0,5,0,10">
+    <Grid Grid.Row="1" Margin="0,2,0,5">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Name="micAdvice" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
      <Button Name="micHelp" Grid.Column="1" Height="30" Margin="8,0,0,0" FontSize="12" Padding="9,0"/>
@@ -335,8 +347,8 @@
  <Border Background="{DynamicResource card}" CornerRadius="13" Padding="3,0" Height="80" Margin="0,10,0,12">
   <Grid>
    <Border Background="{DynamicResource edge}" Height="1" Opacity=".7" Margin="8,0" IsHitTestVisible="False"/>
-   <UniformGrid Rows="2" Columns="4">
-    <UniformGrid.Resources>
+   <StackPanel>
+    <StackPanel.Resources>
      <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{DynamicResource sub}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -351,10 +363,14 @@
        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
      </Style>
-    </UniformGrid.Resources>
-    <Button Name="appTab"/><Button Name="appearanceTab"/><Button Name="volumeTab"/><Button Name="soundTab"/>
-    <Button Name="devicesTab"/><Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/>
-   </UniformGrid>
+    </StackPanel.Resources>
+    <UniformGrid Rows="1" Height="40">
+     <Button Name="appTab"/><Button Name="appearanceTab"/><Button Name="volumeTab"/><Button Name="soundTab"/><Button Name="micSettingsTab"/>
+    </UniformGrid>
+    <UniformGrid Rows="1" Height="40">
+     <Button Name="devicesTab"/><Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/>
+    </UniformGrid>
+   </StackPanel>
   </Grid>
  </Border>
  <ScrollViewer Name="settingsBody" Height="444" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>

@@ -18,6 +18,7 @@ obj/
 *.pdb
 *.dll
 !/SesArtiDynamics.dll
+!/SoundBuffVoice.dll
 *.zip
 
 # UI and audio test outputs

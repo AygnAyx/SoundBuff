@@ -19,7 +19,7 @@ partial class Ses {
  static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
  [DllImport("user32.dll")]
  static extern bool UnregisterHotKey(IntPtr hwnd,int id);
- static readonly string[] commands={"mute","microphone","power","guard","up","down","home","mixer"};
+ static readonly string[] commands={"mute","microphone","power","guard","up","down","home","mixer","holdMic"};
  static readonly string[] appCommands={"appMute","appUp","appDown","appMic"};
  static readonly Dictionary<int,Shortcut> registered=new Dictionary<int,Shortcut>();
  static HwndSource keySource;
@@ -35,6 +35,7 @@ partial class Ses {
    case "guard":return T("Ani ses koruması","Peak protection");
    case "up":return T("Sesi artır","Volume up");
    case "down":return T("Sesi azalt","Volume down");
+   case "holdMic":return HoldName(cfg.HoldMode);
    case "appMute":return T("Sesi kapat / aç","Mute / unmute audio");
    case "appUp":return T("Sesi artır","Volume up");
    case "appDown":return T("Sesi azalt","Volume down");
@@ -73,11 +74,14 @@ partial class Ses {
   keySource=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
   keySource.AddHook(KeyMessage);
   foreach(var name in commands.Concat(appCommands)){
+   if(name=="holdMic"&&cfg.HoldMode==0)continue;
    var s=cfg.Hotkeys.Find(x=>x.Action==name);
    if(s!=null&&RegisterShortcut(s)==0)NotifyKey(CommandName(name)+T(" için tuş kullanılamıyor."," shortcut unavailable."));
   }
+  PollHoldAndButton();
  }
  static void StopHotkeys(){
+  ReleaseHold();
   foreach(var id in registered.Keys.ToArray())ReleaseShortcut(id);
   if(keySource!=null&&!keySource.IsDisposed)keySource.RemoveHook(KeyMessage);
   keySource=null;
@@ -104,10 +108,15 @@ partial class Ses {
    switch(action){
     case "home":Open();Page(false);return;
     case "mixer":Open();Page(false);ShowApps(true);return;
+    case "holdMic":PressHold();return;
     case "microphone":
+     if(TalkArmed||holding!=null){NotifyKey(T("Mikrofonu basılı tutma tuşu yönetiyor.","Microphone controlled by hold key."));return;}
      bool off;
-     try{off=testing?(simulatedMic=!simulatedMic):Master.Input(cfg.MicId,-1,true).Muted;
-      if(!testing)PollMic();}
+     try{
+      if(testing){off=simulatedMic=micState==null?!simulatedMic:!micState.Muted;if(micState!=null)micState.Muted=off;}
+      else {micState=Master.Input(cfg.MicId,-1,true);off=micState.Muted;}
+      if(!testing)PollMic();
+      if(panel!=null)panel.Update();}
      catch{NotifyKey(T("Seçilen mikrofona erişilemedi.","Selected microphone unavailable."));return;}
      NotifyKey(off?T("Mikrofon kapalı","Microphone muted"):T("Mikrofon açık","Microphone on"));return;
     case "power":TogglePower();NotifyKey(cfg.Paused?PausedText():T("SoundBuff etkin","SoundBuff enabled"));return;
@@ -127,6 +136,7 @@ partial class Ses {
  }
  static string KeyHelp(){
   if(foregroundKeys)return T("Tuşlar öndeki uygulamayı kontrol eder. Mikrofon için ayrı bir sanal giriş bağla.","Keys control the foreground app. Connect a dedicated virtual input for microphone control.");
+  if(TalkArmed)return T("Bas-konuş etkin. Seçili mikrofon yalnızca tuşu basılı tutarken açılır.","Push-to-talk is on. Hold the key to unmute the selected mic.");
   return T("“Tuş ata”yı seçip tuşlara bas. Kısayollar arka planda da çalışır.",
   "Choose Assign and press a shortcut. Shortcuts also work in the background.");}
  static void KeyCaption(Button button,Shortcut s){
@@ -181,7 +191,9 @@ partial class Ses {
    if(previous!=null)cfg.Hotkeys.Add(previous);
    CancelCapture();return;
   }
+  if(action=="holdMic")ReleaseHold();
   ReleaseShortcut(old);CancelCapture();Rows();
+  if(action=="holdMic")PollHoldAndButton();
  }
  static void KeyboardRows(){
   var list=UI<StackPanel>("rows");
@@ -190,7 +202,15 @@ partial class Ses {
    var s=cfg.Hotkeys.Find(x=>x.Action==action);
    var button=new Button{Width=150,Height=31,Margin=new Thickness(0,0,31,0),Padding=new Thickness(6,0,6,0)};
    KeyCaption(button,s);
-   Row(CommandName(action),button);
+   Row(action=="holdMic"?"":CommandName(action),button);
+   if(action=="holdMic"){
+    button.IsEnabled=cfg.HoldMode!=0;
+    var mode=ChoiceButton(HoldName(cfg.HoldMode),new[]{1,2,0},HoldName,SetHoldMode);
+    mode.HorizontalAlignment=HorizontalAlignment.Left;mode.Width=157;
+    mode.ToolTip=T("Bas-konuş tuşu bırakınca kapatır. Bas-sustur önceki duruma döner.","Push-to-talk mutes on release. Push-to-mute restores the prior state.");
+    AutomationProperties.SetName(mode,T("Basılı tutma modu","Hold mode")+" · "+HoldName(cfg.HoldMode));
+    ((Grid)list.Children[list.Children.Count-1]).Children.Add(mode);
+   }
    AutomationProperties.SetName(button,CommandName(action)+" · "+Combo(s));
    button.Click+=delegate{BeginCapture(button,action);};
    button.LostKeyboardFocus+=delegate{if(recording==button)CancelCapture();};
@@ -202,7 +222,7 @@ partial class Ses {
    clear.ToolTip=T("Atamayı kaldır","Remove shortcut");AutomationProperties.SetName(clear,clear.ToolTip+" · "+CommandName(action));
    clear.Click+=delegate{AssignKey(action,null);};
    ((Grid)list.Children[list.Children.Count-1]).Children.Add(clear);
-   if(!registered.Values.Any(x=>x.Action==action)){
+   if(button.IsEnabled&&!registered.Values.Any(x=>x.Action==action)){
     button.Foreground=BrushOf("warn");Txt("info").Text=T("Sarı işaretli kısayol başka bir uygulamada kullanımda olabilir.","A highlighted shortcut may already be in use.");
    }
   }

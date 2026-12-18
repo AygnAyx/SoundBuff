@@ -13,9 +13,12 @@ internal sealed class MicStream:IDisposable {
  internal readonly string Input;
  internal volatile bool Playing,Finished,Failed;
  internal volatile float Gain;
+ internal volatile VoiceOptions Effects;
+ internal volatile bool EchoUnavailable;
  volatile bool stop;
  long deadline;
- internal MicStream(string input,string output,float gain,bool preview){
+ internal MicStream(string input,string output,float gain,bool preview,VoiceOptions options){
+  Effects=options;
   Input=input;destination=output;test=preview;
   Renew(gain);
   var thread=new Thread(Pump){IsBackground=true,Name=preview?"SoundBuff mic test":"SoundBuff virtual mic"};
@@ -34,6 +37,7 @@ internal sealed class MicStream:IDisposable {
  void Pump(){
   ProcessAudio.Client source=null,sink=null;
   object reader=null,writer=null;
+  var processor=new VoiceProcessor();
   short[] clip=test?new short[Rate*3*2]:null;
   short[] packet=new short[Rate/5*2];
   try{
@@ -65,6 +69,7 @@ internal sealed class MicStream:IDisposable {
      if((flags&2)!=0||data==IntPtr.Zero)Array.Clear(packet,0,n);
      else Marshal.Copy(data,packet,0,n);
     }finally{capture.ReleaseBuffer(frames);}
+    processor.Apply(packet,n,Effects);EchoUnavailable=processor.EchoUnavailable;
     if(test){
      n=Math.Min(n,clip.Length-saved);
      Array.Copy(packet,0,clip,saved,n);saved+=n;
@@ -96,6 +101,7 @@ internal sealed class MicStream:IDisposable {
   finally{
    if(source!=null)try{source.Stop();}catch(COMException){}
    if(sink!=null)try{sink.Stop();}catch(COMException){}
+   processor.Dispose();
    ProcessAudio.Release(reader);ProcessAudio.Release(writer);
    ProcessAudio.Release(source);ProcessAudio.Release(sink);
    if(clip!=null)Array.Clear(clip,0,clip.Length);

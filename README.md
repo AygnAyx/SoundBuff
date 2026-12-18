@@ -22,6 +22,18 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 **Test et** üç saniye boyunca sesi belleğe alır, ardından o anki varsayılan çıkıştan bir kez çalar. Dosya oluşturmaz. Durdur düğmesi, mikrofonu sessize alma veya sekmeden çıkma testi sonlandırır.
 
+### Mikrofon efektleri
+
+**Ayarlar → Mikrofon** ekranındaki efektler başlangıçta kapalıdır. Yalnızca SoundBuff’ın testi ve bağladığınız sanal mikrofonlara gönderilen ses işlenir. Fiziksel girişi doğrudan kullanan uygulamalar bu efektleri almaz. Canlı arka plan göstergesi Windows girişindeki düzeyi gösterir.
+
+- **Gürültü engelleme** sürekli arka plan seslerini azaltır. Azaltma miktarı −10 ile −30 dB arasında seçilebilir. Mikrofon ana ekranındaki anahtar aynı ayarı değiştirir. Satıra tıklayarak ayrıntıları açabilirsiniz.
+- **Gürültü kapısı** sinyal eşiği geçtiğinde açılır. 150 ms bekleyip yumuşak biçimde kapanır. Kelimelerin başı kesiliyorsa eşiği düşürün.
+- **Otomatik ses dengesi** konuşma seviyesini dengeler. **Kompresör** −12 dBFS üzerindeki tepeleri 4:1 oranında sıkıştırır.
+- **Mikrofon yükseltme** açıldığında çubuğun ortası %100, sağ ucu %1000 olur. %100’e kadar Windows seviyesi değişir. Üstünde yalnızca yazılım kazancı artar. Yüksek kazanç seste bozulma oluşturabilir. Özelliği kapatınca ek kazanç sıfırlanır.
+- **Yankı engelleme** etkin test veya sanal aktarım sırasında varsayılan çıkışın sesini WASAPI üzerinden referans alır. Bu ses diske yazılmaz. Hoparlörden gelen sesin mikrofondaki etkisini azaltmaya çalışır. Gecikme ve aygıta göre sonuç değişir.
+
+Gürültü engelleme, otomatik dengeleme veya yankı engelleme açıkken konuşma tek kanalda işlenip iki kanala gönderilir. Mikrofon testi için sanal kablo gerekmez.
+
 ### Uygulamaya özel mikrofon
 
 Sanal mikrofon başlangıçta kapalıdır. Standart kontroller sürücü gerektirmez. Bağımsız kontrol için her uygulamaya ayrı bir [VB-CABLE](https://vb-audio.com/Cable/) hattı gerekir. Sürücü SoundBuff paketine dahil değildir.
@@ -36,6 +48,10 @@ Ayrı düzeyler yalnızca SoundBuff üzerinden aktarılan sesi etkiler. Uygulama
 ## Klavye kısayolları
 
 **Ayarlar → Kısayollar → Genel tuşlar** bölümünde bir işlem için **Tuş ata** seçeneğine tıklayın. Ctrl veya Alt ile bir tuşa basın. Shift de ekleyebilirsiniz. İşlev tuşları tek başına kullanılabilir. F12 Windows için ayrılmıştır. Esc ile iptal edin. Atamayı kaldırmak için yanındaki × düğmesini kullanın.
+
+**Bas-konuş / Bas-sustur** satırında soldan modu seçip sağdan tuş atayın. Bas-konuş atanınca seçili mikrofon sessize alınır ve yalnızca tuş tutulduğu sürece açılır. Bas-sustur tuşu bırakıldığında önceki durum geri gelir. Kapalı modu tuşu Windows’a bırakır ve atamayı hatırlar. Bas-konuş kapatıldığında gizlilik için mikrofon kendiliğinden açılmaz. Bu komutlar aynı fiziksel girişi kullanan tüm uygulamalara etki eder.
+
+**Ayarlar → Kısayollar → Yüzen düğme** altında sol veya sağ küçük düğmeye **Mikrofon aç / kapat** atanabilir. Bas-konuş etkinken manuel açma devre dışıdır.
 
 Kısayollar başlangıçta boştur. SoundBuff çalışırken, pencere gizli olsa da seçtiğiniz tuşlar Windows genelinde çalışır. Çakışma durumunda farklı bir birleşim seçin. Windows kayıt sırasında yeni birleşimi reddederse eski atama korunur.
 
@@ -66,6 +82,14 @@ Genel sekmesinde yüzde değeri ayarlanan seviyeyi gösterir. Arkadaki 15 sütun
 ```
 
 Derleme, aynı klasörde SoundBuff.exe oluşturur. Ses yükseltme ve filtreler için [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) ilgili çıkış aygıtında etkin olmalıdır.
+
+### Mikrofon işlemcisini yeniden derleme
+
+SoundBuffVoice.dll ve SpeexDSP-LICENSE.txt çalıştırılabilir dosyaya gömülür. [SpeexDSP 1.2.1](https://www.speex.org/downloads/) kaynak arşivinin SHA-256 değeri 8c777343e4a6399569c72abc38a95b24db56882c83dbdb6c6424a5f4aeb54d3d. Arşivi açtıktan sonra Zig 0.13.0 ile yeniden derleyebilirsiniz.
+
+```powershell
+.\derle.ps1 -SpeexSource .\speexdsp-1.2.1 -Zig zig
+```
 
 ## Testler
 

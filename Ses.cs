@@ -63,7 +63,7 @@ partial class Ses {
     if(MessageBox.Show(w,prompt,"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    }
    cfg.Paused=!wasPaused;
-   if(cfg.Paused)StopMic();
+   if(cfg.Paused){ReleaseHold();StopMic();}
    if(cfg.Paused)priority.Reset();
    if(managed)StoreFilters();
    confirmed=cfg.Paused?200:Math.Max(200,Percent(ActiveProfile.Gain));
@@ -473,7 +473,7 @@ partial class Ses {
    using(var stream=typeof(Ses).Assembly.GetManifestResourceStream("ui.xaml"))w=(Window)XamlReader.Load(stream);
    app.Resources["soundMark"]=w.FindResource("soundMark");
    app.Resources["soundMarkSlots"]=w.FindResource("soundMarkSlots");
-   app.SessionEnding+=delegate{StopMic();StopMixer();exiting=true;};
+   app.SessionEnding+=delegate{ReleaseHold();StopMic();StopMixer();exiting=true;};
    app.Activated+=delegate{if(!busy&&!dragging&&!exiting&&appsTab&&!w.IsMouseCaptureWithin)ResetMixerView();};
    app.MainWindow=w;slider=UI<Slider>("gain");
    Theme();Labels();Bind();Refresh(true);Discover();RenderDevices();panel=new FloatingPanel();

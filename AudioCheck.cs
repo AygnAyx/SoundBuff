@@ -76,14 +76,14 @@ public class Master{
    return new[]{left*100,right*100};
   });
  }
- internal static MicState Input(string id,int level=-1,bool toggle=false){
+ internal static MicState Input(string id,int level=-1,bool toggle=false,bool? desired=null){
   if(!String.IsNullOrEmpty(id)&&!id.StartsWith("{0.0.1.00000000}."))throw new ArgumentException();
   return WithEndpoint<MicState>(null,String.IsNullOrEmpty(id)?null:id,delegate(EndpointVolume ep,string actual){
    var result=new MicState{Path=actual};
    Guid context=Guid.Empty;
    if(level>=0&&level<=100)ep.SetScalar(level/100f,ref context);
    ep.GetMute(out result.Muted);
-   if(toggle){
+   if(toggle||desired.HasValue&&desired.Value!=result.Muted){
     bool before=result.Muted;
     ep.SetMute(!before,ref context);ep.GetMute(out result.Muted);
     if(result.Muted==before)throw new InvalidOperationException();

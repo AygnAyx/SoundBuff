@@ -171,6 +171,7 @@ partial class Ses {
     case MiniAction.Settings:OpenTarget(MiniTarget.Settings);return;
     case MiniAction.Pin:cfg.Manual=!cfg.Manual;break;
     case MiniAction.Mute:ToggleMute();return;
+    case MiniAction.Microphone:RunShortcut("microphone");Update();return;
     case MiniAction.Device:
     case MiniAction.Mixer:ToggleFlyout(action);return;
     case MiniAction.Pause:TogglePower();return;
@@ -192,10 +193,16 @@ partial class Ses {
    }
    string hint=ActionLabel(action);
    bool selected=action==MiniAction.Pin&&!cfg.Manual||action==flyout;
-   bool warning=action==MiniAction.Mute&&Master.Muted;
+   bool warning=action==MiniAction.Mute&&Master.Muted||action==MiniAction.Microphone&&micState!=null&&micState.Muted;
    button.IsEnabled=action!=MiniAction.Mute||master>=0;
    if(action==MiniAction.Pin)hint=cfg.Manual?T("Konumu sabitle","Lock position"):T("Sabitlemeyi kaldır","Unlock position");
    if(action==MiniAction.Mute)hint=MuteLabel();
+   if(action==MiniAction.Microphone){
+    button.IsEnabled=micState!=null&&!TalkArmed&&holding==null;
+    hint=TalkArmed?T("Bas-konuş etkin","Push-to-talk active"):micState==null?T("Mikrofon bulunamadı","No microphone"):
+     micState.Muted?T("Mikrofonu aç","Unmute microphone"):T("Mikrofonu kapat","Mute microphone");
+    ToolTipService.SetShowOnDisabled(button,true);
+   }
    var target=Destination(button,action);
    if(target!=MiniTarget.None)hint+=T("\nÇift tıkla · ","\nDouble-click · ")+TargetLabel(target);
    button.ToolTip=hint;
@@ -350,6 +357,13 @@ partial class Ses {
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Assert(cfg.Manual&&leftMini.Background==BrushOf("miniFill"),"pin reassigned to left");
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   micState=new MicState{Path=CapturePrefix+"sim",Level=63};
+   cfg.LeftAction=MiniAction.Microphone;Update();
+   leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Assert(micState.Muted&&leftMini.Background==BrushOf("miniMute"),"floating mic mute");
+   PanelShot("floatMic");
+   leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert(!micState.Muted,"floating mic restored");
+   micState=null;
    cfg.LeftAction=MiniAction.None;Update();
    Assert(leftMini.Visibility==Visibility.Collapsed&&rightMini.IsVisible&&win.IsVisible,"hide left only");
    cfg.RightAction=MiniAction.None;Update();

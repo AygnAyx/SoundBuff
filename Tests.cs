@@ -226,6 +226,18 @@ partial class Ses{
   RunShortcut("microphone");Assert(!simulatedMic,"microphone restored in simulation");
   foreach(string action in commands)if(cfg.Hotkeys.Any(x=>x.Action==action))AssignKey(action,null);
   Assert(registered.Count==0&&cfg.Hotkeys.Count==0,"remove and unregister");
+  micState=new MicState{Path=CapturePrefix+"hold",Level=65};
+  assign(commands.Length-1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(2,113);
+  Assert(TalkArmed&&micState.Muted,"push to talk starts muted");
+  RunShortcut("holdMic");Assert(!micState.Muted,"talk key opens");
+  ReleaseHold();Assert(micState.Muted,"talk release mutes");
+  SetHoldMode(0);Assert(!TalkArmed&&HoldBinding==null&&cfg.Hotkeys.Any(x=>x.Action=="holdMic"),"disabled hold frees system key");
+  SetHoldMode(2);Assert(HoldBinding!=null,"restore disabled chord");RunShortcut("holdMic");ReleaseHold();Assert(micState.Muted,"push mute preserves prior mute");
+  micState.Muted=false;RunShortcut("holdMic");Assert(micState.Muted,"hold mute");
+  ReleaseHold();Assert(!micState.Muted,"push mute restores");
+  SetHoldMode(1);RunShortcut("holdMic");AssignKey("holdMic",null);
+  Assert(micState.Muted&&!TalkArmed&&holding==null,"unbinding releases safely");
+  micState=null;
   Btn("foregroundMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("keysApp");
   Assert(foregroundKeys&&rows.Children.Count==4,"foreground key group");
   assign(3).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));CaptureKey(6,77);
@@ -297,7 +309,78 @@ partial class Ses{
   ShowApps(true);Open();Assert(!appsTab&&slider.IsVisible,"reopen active window");
   section=Section.App;
  }
+ static void CheckSpeech(){
+  // Exercise the embedded x64 library on synthetic PCM only.
+  using(var dsp=new VoiceProcessor()){
+   var pcm=new short[]{1000,-1000,26000,-30000};
+   dsp.Apply(pcm,4,new VoiceOptions{Boost=2});
+   Assert(pcm.SequenceEqual(new short[]{2000,-2000,32767,-32768}),"boost saturates without wrap");
+   dsp.Apply(pcm,4,new VoiceOptions{Compressor=true});
+   Assert(pcm[2]<16000&&pcm[3]>-16000,"compressor reduces peaks");
+   var low=Enumerable.Repeat((short)50,960).ToArray();
+   var gate=new VoiceOptions{GateDb=-40};
+   for(int i=0;i<60;i++)dsp.Apply(low,low.Length,gate);
+   Assert(low.Last()==0,"gate closes on low input");
+   var voice=Enumerable.Repeat((short)5000,960).ToArray();dsp.Apply(voice,960,gate);
+   Assert(voice.Last()>4800,"gate opens on voice");
+   var rand=new Random(13);
+   var opt=new VoiceOptions{Suppression=-25};var noise=new short[962];
+   double clean=0,raw=0;
+   for(int block=0;block<300;block++){
+    for(int i=0;i<noise.Length;i+=2)noise[i]=noise[i+1]=(short)rand.Next(-500,501);
+    if(block>=250)raw+=noise.Sum(v=>(double)v*v);
+    dsp.Apply(noise,noise.Length,opt);
+    if(block>=250)clean+=noise.Sum(v=>(double)v*v);
+   }
+   Assert(clean>0&&clean<raw*.65,"stationary noise reduced");
+   var auto=new VoiceOptions{Agc=true};
+   for(int block=0;block<300;block++){
+    for(int j=0;j<480;j++)noise[2*j]=noise[2*j+1]=(short)(1500*Math.Sin(Math.PI*j/40));
+    dsp.Apply(noise,960,auto);
+   }
+   Assert(noise.Take(960).Max()>1600,"automatic gain increases quiet speech");
+  }
+  var aec=SpeechEngine.Init(0,0,1);
+  try{
+   var rand=new Random(31);var far=new short[480];var echo=new short[480];var result=new short[480];
+   double before=0,after=0;
+   for(int block=0;block<300;block++){
+    for(int j=0;j<480;j++){echo[j]=(short)(far[j]/2);far[j]=(short)rand.Next(-8000,8000);}
+    SpeechEngine.Process(aec,echo,far,result);
+    if(block>=250){before+=echo.Sum(v=>(double)v*v);after+=result.Sum(v=>(double)v*v);}
+   }
+   Assert(after<before*.3,"delayed speaker echo reduced");
+  }finally{SpeechEngine.Destroy(aec);}
+ }
+ static void CheckMicOptions(){
+  var noise=UI<CheckBox>("micNoiseOn");
+  noise.IsChecked=true;noise.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(cfg.MicNoise&&Effects().Suppression==-20,"noise shortcut");
+  Btn("openNoise").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(section==Section.Mic&&!micTab,"noise shortcut opens mic preferences");
+  var rows=UI<StackPanel>("rows");
+  Assert(rows.Children.Count==8,"six voice options and two thresholds");
+  foreach(int i in new[]{2,4,5,6,7}){
+   var box=((Grid)rows.Children[i]).Children.OfType<CheckBox>().Single();
+   box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  }
+  Shot("micSettings");ReadSettings();
+  Assert(cfg.MicGate&&cfg.MicNoise&&cfg.MicAuto&&cfg.MicEcho&&cfg.MicCompressor&&cfg.MicBoost,"voice settings persist");
+  Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1,"mic settings fit");
+  Page(false);ShowApps(false,true);
+  var gain=UI<Slider>("micGain");
+  Assert(gain.Maximum==200&&Txt("micMid").Text==P(100),"mic boost scale");
+  gain.Value=150;
+  Assert(MicLevel==550&&micState.Level==100&&Effects().Boost==5.5f,"software gain above hardware ceiling");
+  for(int j=0;j<45;j++)micMeter.Sample((float)(.015+.5*Math.Abs(Math.Sin(j*.17))));
+  Shot("micBoost");gain.Value=200;Assert(MicLevel==1000,"mic maximum");
+  gain.Value=74;Assert(micState.Level==74&&Effects().Boost==1,"clear software gain");
+  cfg.MicGate=cfg.MicNoise=cfg.MicAuto=cfg.MicEcho=cfg.MicCompressor=cfg.MicBoost=false;
+  section=Section.App;DrawMic();Assert(gain.Maximum==100,"normal scale");
+  Persist();
+ }
  static void CheckMicrophone(){
+  CheckSpeech();
   int before=Level;
   Assert(!cfg.VirtualMic&&cfg.MicLevels.Count==0,"mic routing opt-in");
   var samples=new short[]{-32768,2000,32767};
@@ -338,6 +421,7 @@ partial class Ses{
   for(int i=0;i<45;i++)micMeter.Sample((float)(.025+.45*Math.Abs(Math.Cos(i*.24))));
   Shot("mic");
   Assert(UI<ScrollViewer>("home").ScrollableHeight==0&&micMeter.Signal,"mic view fits");
+  CheckMicOptions();
   RunShortcut("appMic",s.Key);Assert(MicRule(s).Muted==true&&!micState.Muted,"mute routed microphone only");
   Shot("micMuted");
   alt.Output=cable.Id;Assert(!Eligible(s)&&!Eligible(alt),"shared cable blocked");
