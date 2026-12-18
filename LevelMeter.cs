@@ -20,16 +20,19 @@ partial class Ses {
   w.Closed+=delegate{meter.Stop();};
  }
 
- // The endpoint exposes a single peak across channels. Each column is a
- // short time slice, with the newest on the right. No audio buffers are read.
+ // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Columns=15,Steps=12;
+  const int Columns=15,Steps=12,WindowMs=1000;
+  // Each column keeps the same loudness rank, never a moving time position.
+  static readonly int[] ranks={13,9,11,1,6,3,8,0,7,4,5,2,12,10,14};
+  readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+  readonly double[] peaks=new double[Columns+1];
+  readonly long[] times=new long[Columns+1];
+  readonly int[] ranked=new int[Columns+1];
   readonly int[] heights=new int[Columns];
   readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
   IAudioMeterInformation reader;
   string endpoint;
-  int samples;
-  float peak;
   double boost;
   bool visibleSignal;
   internal bool Signal{get{return visibleSignal;}}
@@ -78,7 +81,7 @@ partial class Ses {
      timer.Interval=TimeSpan.FromMilliseconds(32);
     }
     float value;reader.GetPeakValue(out value);
-    Sample(value);
+    Sample(value,clock.ElapsedMilliseconds);
    }catch(COMException){
     Retry();
    }catch(InvalidCastException){
@@ -89,21 +92,35 @@ partial class Ses {
    Reset();
    timer.Interval=TimeSpan.FromSeconds(2);
   }
-  internal void Sample(float value){
-   if(value>peak)peak=Math.Min(1,value);
-   if(++samples<3)return;
-   // Map -48..0 dBFS onto the available steps, suppressing near silence.
-   int level=peak<=0?0:Math.Max(0,(int)Math.Ceiling(Steps*(1+20*Math.Log10(peak)/48)));
-   peak=0;samples=0;
+  internal void Sample(float value,long nowMs){
+   // Keep the strongest reading per 1/15 s, including the two partial
+   // intervals at the edges of a rolling second. Use elapsed time even
+   // when the dispatcher misses frames.
+   long bucket=nowMs*Columns/WindowMs;
+   int slot=(int)(bucket%peaks.Length);
+   double level=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
    if(level==0&&!visibleSignal)return;
-   Array.Copy(heights,1,heights,0,Columns-1);
-   heights[Columns-1]=level;
-   visibleSignal=Array.Exists(heights,n=>n!=0);
-   InvalidateVisual();
+   if(times[slot]*Columns/WindowMs!=bucket||level>=peaks[slot]){
+    times[slot]=nowMs;
+    peaks[slot]=level;
+   }
+   for(int i=0;i<peaks.Length;i++){
+    double age=(nowMs-times[i])/(double)WindowMs;
+    ranked[i]=age>=1?0:(int)Math.Ceiling(Steps*peaks[i]*(1-age*age));
+   }
+   Array.Sort(ranked);
+   visibleSignal=ranked[Columns]>0;
+   bool changed=false;
+   for(int col=0;col<Columns;col++){
+    int h=ranked[Columns-ranks[col]];
+    if(h!=heights[col]){heights[col]=h;changed=true;}
+   }
+   if(changed)InvalidateVisual();
   }
   void Reset(){
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
-   peak=0;samples=0;visibleSignal=false;
+   visibleSignal=false;
+   Array.Clear(peaks,0,peaks.Length);
    Array.Clear(heights,0,Columns);InvalidateVisual();
   }
   internal void Stop(){

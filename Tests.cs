@@ -398,7 +398,8 @@ partial class Ses{
   Assert(gain.Maximum==200&&Txt("micMid").Text==P(100),"mic boost scale");
   gain.Value=150;
   Assert(MicLevel==550&&micState.Level==100&&Effects().Boost==5.5f,"software gain above hardware ceiling");
-  for(int j=0;j<45;j++)micMeter.Sample((float)(.015+.5*Math.Abs(Math.Sin(j*.17))));
+  micMeter.Stop();
+  for(int j=0;j<45;j++)micMeter.Sample((float)(.015+.5*Math.Abs(Math.Sin(j*.17))),j*32);
   Shot("micBoost");gain.Value=200;
   Assert(MicLevel==1000&&Effects().Boost==10f&&Txt("micMax").Text=="%500"&&Txt("micValue").Text=="%500","mic gain unchanged at display maximum");
   Shot("micMaximum");
@@ -467,7 +468,7 @@ partial class Ses{
   micState.Path=CapturePrefix+physical.Id;
   Assert(MicRule(s).Level==58,"restore selected input");
   var previous=cfg.Paused;cfg.Paused=true;Assert(MicRule(s)==null,"pause blocks routes");cfg.Paused=previous;
-  for(int i=0;i<45;i++)micMeter.Sample((float)(.025+.45*Math.Abs(Math.Cos(i*.24))));
+  for(int i=0;i<45;i++)micMeter.Sample((float)(.025+.45*Math.Abs(Math.Cos(i*.24))),i*32);
   Shot("mic");
   Assert(UI<ScrollViewer>("home").ScrollableHeight==0&&micMeter.Signal,"mic view fits");
   CheckMicOptions();
@@ -749,16 +750,22 @@ partial class Ses{
  }
  static void CheckLevelMeter(){
   Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==96,"meter behind controls");
+  meter.Sample(1,0);
+  meter.Sample(0,999);
+  Assert(meter.Signal,"peak still present before the one-second boundary");
+  meter.Sample(0,1000);
+  Assert(!meter.Signal,"expire peak after one second even with skipped frames");
+  long now=1000;
   foreach(float sample in new[]{.014f,.04f,.12f,.29f,.8f,.32f,.1f,.025f,.16f,.61f,.95f,.22f,.015f,.07f,.02f}){
-   meter.Sample(sample);meter.Sample(0);meter.Sample(0);
+   meter.Sample(sample,now);now+=67;
   }
   Assert(meter.Signal,"peaks visible");
   Shot("levelMeter");CheckRenderScales((FrameworkElement)w.Content);
   cfg.Light=true;Theme();Labels();RenderHomeOutputs();Refresh(true);meter.InvalidateVisual();Shot("levelMeterLight");
   cfg.Light=false;Theme();Labels();RenderHomeOutputs();Refresh(true);
-  for(int i=0;i<45;i++)meter.Sample(0);
+  meter.Sample(0,now+1000);
   Assert(!meter.Signal,"silence clears peak history");
-  meter.Sample(1);meter.Sample(1);meter.Sample(1);meter.Stop();
+  meter.Sample(1,now+1100);meter.Stop();
   Assert(!meter.Signal,"meter reset on stop");
  }
  static void CheckGuard(){
