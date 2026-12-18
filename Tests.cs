@@ -752,15 +752,18 @@ partial class Ses{
   Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==96,"meter behind controls");
   foreach(var display in new[]{meter,micMeter}){
    display.SetLevel(100);
-   display.Sample((float)Math.Pow(10,(6.45/12-1)*48/20));
-   display.Sample((float)Math.Pow(10,(6.55/12-1)*48/20));
+   display.Sample((float)Math.Pow(10,(6.45/15-1)*48/20));
+   display.Sample((float)Math.Pow(10,(6.55/15-1)*48/20));
    Assert(display.PeakHeight==6,"ignore small oscillations at a block boundary");
-   display.Sample((float)Math.Pow(10,(6.85/12-1)*48/20));
+   display.Sample((float)Math.Pow(10,(6.85/15-1)*48/20));
    Assert(display.PeakHeight==7,"gradual changes still register");
    display.Sample(.1f);
    int quiet=display.PeakHeight;
    display.Sample(1);
-   Assert(quiet>0&&display.PeakHeight>=12,"instant rise");
+   Assert(quiet>0&&display.PeakHeight==15,"full normal range at 100 percent");
+   display.SetLevel(1000);
+   Assert(display.PeakHeight==18,"three extra rows at maximum boost");
+   display.SetLevel(100);
    display.Sample(.1f);
    Assert(display.PeakHeight==quiet,"no previous peak retained");
    display.Sample(0);

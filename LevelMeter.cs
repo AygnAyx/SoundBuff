@@ -22,7 +22,7 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Steps=12,ExtraSteps=3,SampleMs=32,FadeMs=500;
+  const int Steps=15,ExtraSteps=3,SampleMs=32,FadeMs=500;
   const double JitterSteps=.30,ColorResponseMs=240;
   const int ShadesPerStop=32;
   // One live endpoint peak. The side columns only shape the graphic.
@@ -36,6 +36,7 @@ partial class Ses {
   IAudioMeterInformation reader;
   string endpoint;
   double boost,level,colorPeak,previousColorPeak;
+  double ScaleHeight{get{return Steps+boost*ExtraSteps;}}
   internal int PeakHeight{get{return heights[Columns/2];}}
   readonly bool input;
   internal LevelMeter(bool microphone=false){
@@ -104,8 +105,8 @@ partial class Ses {
    if(nowMs>=fadeUntil)fadeUntil=0;
    // Compare with the last accepted value so a gradual rise still registers.
    // Silence and full-scale peaks always register on the first reading.
-   if(next>0&&next<1&&Math.Abs(next-level)*(Steps+boost*ExtraSteps)<JitterSteps)next=level;
-   double target=next*(Steps+boost*ExtraSteps);
+   if(next>0&&next<1&&Math.Abs(next-level)*ScaleHeight<JitterSteps)next=level;
+   double target=next*ScaleHeight;
    if(next==level&&!fading&&colorPeak==target)return;
    level=next;
    bool changed=UpdateHeights();
@@ -118,7 +119,7 @@ partial class Ses {
    if(changed||fading)InvalidateVisual();
   }
   bool UpdateHeights(){
-   double peak=level*(Steps+boost*ExtraSteps);
+   double peak=level*ScaleHeight;
    bool changed=false;
    for(int col=0;col<Columns;col++){
     int h=(int)Math.Round(peak*shape[col]);
@@ -164,8 +165,8 @@ partial class Ses {
    tones=new SolidColorBrush[(stops.Length-1)*ShadesPerStop+1];
   }
   SolidColorBrush Tone(double height){
-   // Reach red before the 12th block even with the slower color response.
-   double position=cfg.MeterGradient?Math.Max(0,Math.Min(stops.Length-1,(height-3)/1.625)):0;
+   // Keep the palette relative to the normal range, reaching red near 80%.
+   double position=cfg.MeterGradient?Math.Max(0,Math.Min(stops.Length-1,(height/Steps-.25)/.135)):0;
    int index=(int)Math.Round(position*ShadesPerStop);
    if(tones[index]==null){
     int low=Math.Min(index/ShadesPerStop,stops.Length-2);
@@ -194,8 +195,11 @@ partial class Ses {
    }
   }
   protected override void OnRender(DrawingContext dc){
-   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<(Steps+ExtraSteps)*4)return;
-   double width=(ActualWidth+4)/Columns,step=ActualHeight/(Steps+ExtraSteps);
+   // Reserve space for extra rows only as the selected boost unlocks them.
+   // The live signal never changes the spacing.
+   int rows=(int)Math.Round(ScaleHeight);
+   if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<rows*4)return;
+   double width=(ActualWidth+4)/Columns,step=ActualHeight/rows;
    UpdateTones();
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
@@ -207,7 +211,7 @@ partial class Ses {
     DrawSignal(dc,x,blockWidth,step,0,h,colorPeak*shape[col],opacity,1);
     // The three upper rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
-    int previous=previousHeights[col];
+    int previous=Math.Min(rows,previousHeights[col]);
     if(fadeUntil>frameMs&&previous>h){
      double remaining=(fadeUntil-frameMs)/(double)FadeMs;
      // Ease only the old color. The current blocks never wait for the fade.
