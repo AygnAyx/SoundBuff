@@ -44,6 +44,7 @@ public class SoundSession {
  public uint Pid;
  public bool Copied,Pending,SourceSilent,Playing,Muted,Failed;
  internal float Raw;
+ internal IAudioMeterInformation Meter;
  internal Action<float> Write;
  internal Action<bool> Silence;
 }
@@ -137,7 +138,12 @@ public sealed class SessionAudio {
   internal double Wanted;
  }
  readonly Dictionary<string,State> applied=new Dictionary<string,State>();
- public void Reset(){applied.Clear();}
+ readonly List<SoundSession> metered=new List<SoundSession>();
+ internal void ReleaseMeters(){
+  foreach(var s in metered){Release(s.Meter);s.Meter=null;}
+  metered.Clear();
+ }
+ public void Reset(){ReleaseMeters();applied.Clear();}
 
  // Only the general control adjusts APO. A session can attenuate the output,
  // never raise it. Keep the unclipped preference when the general level drops.
@@ -164,7 +170,8 @@ public sealed class SessionAudio {
   item.Level=(int)Math.Round(item.Raw*general);
  }
  internal List<SoundSession> Read(string[] outputs,List<AppLevel> rules,bool shared,List<string> errors,Func<string,int> getGeneral,
-  Dictionary<string,int> rising){
+  Dictionary<string,int> rising,bool monitor=false){
+  if(monitor)ReleaseMeters();
   var result=new List<SoundSession>();
   foreach(string output in outputs){
    Devices devices=null;Device device=null;object obj=null;SessionList list=null;
@@ -192,6 +199,12 @@ public sealed class SessionAudio {
       Balance(item,rules,shared,general,beforeRaise);
       item.Write=null;item.Silence=null;
       result.Add(item);
+      // The session and its meter share a COM wrapper. Transfer ownership
+      // to the meter list until the next enumeration or the mixer closes.
+      if(monitor&&item.Playing){
+       item.Meter=raw as IAudioMeterInformation;
+       if(item.Meter!=null){metered.Add(item);raw=null;}
+      }
      }catch(COMException){}catch(InvalidCastException){}
      finally{Release(raw);}
     }

@@ -37,8 +37,9 @@ partial class Ses {
    timer.Tick+=delegate{ReadPeak();};
   }
   internal void Sync(){
+   Opacity=Math.Max(20,Math.Min(100,cfg.MeterOpacity))/100.0;
    if(testing)return;
-   if(!IsVisible||exiting||w.WindowState==WindowState.Minimized||Master.Muted||master<=0||
+   if(!cfg.HomeMeter||!IsVisible||exiting||w.WindowState==WindowState.Minimized||Master.Muted||master<=0||
       cfg.Paused||String.IsNullOrEmpty(deviceId)){Stop();return;}
    if(endpoint!=deviceId){
     Stop();endpoint=deviceId;
@@ -111,7 +112,7 @@ partial class Ses {
    var colors=cfg.Light?light:dark;
    for(int col=0;col<Columns;col++){
     int h=heights[col];if(h==0)continue;
-    var brush=colors[h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
+    var brush=colors[!cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
     // Lower contrast under the percentage and the Windows / gain readout.
     dc.PushOpacity((cfg.Light?.10:.12)+.13*side);

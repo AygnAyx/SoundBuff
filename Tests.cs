@@ -173,6 +173,15 @@ partial class Ses{
   var feed=UpdateFeed("https://github.com/example/SoundBuff/releases");
   using(var client=new HttpClient(new ReleaseResponse()))Assert(FetchRelease(feed,client).GetAwaiter().GetResult()>appVersion,"version parser");
   CheckOutputPriority();
+  Btn("meterTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("meterOptions");
+  Assert(UI<ScrollViewer>("settingsBody").ScrollableHeight<1&&section==Section.Meters,"meter settings fit");
+  Assert(ProcessAudio.Peak(new short[]{-32768,220,0},3)==32768,"copy meter supports signed minimum");
+  cfg.AppMeters=false;cfg.MeterSpeed=2;cfg.MeterThickness=3;cfg.MeterOpacity=50;cfg.MeterGradient=false;
+  Persist();ReadSettings();Rows();
+  Assert(!cfg.AppMeters&&cfg.FloatMeters&&cfg.MeterSpeed==2&&cfg.MeterThickness==3&&cfg.MeterOpacity==50&&!cfg.MeterGradient,"persist separate meter settings");
+  generalRow.UpdateGeneral();Assert(generalRow.signal.Visibility==Visibility.Collapsed,"disable application meters");
+  cfg.AppMeters=true;cfg.MeterSpeed=1;cfg.MeterThickness=2;cfg.MeterOpacity=100;cfg.MeterGradient=true;
+  Persist();section=Section.App;Rows();
  }
  static void CheckOutputPriority(){
   var saved=outputs;var user=cfg;
@@ -438,7 +447,17 @@ partial class Ses{
   Assert(Percent(For(main.Id).Gain)==150&&Percent(For(usb.Id).Gain)==500&&For(tv.Id).Gain==0,"per-device APO gains");
   Assert(For(usb.Id).LastLevel==500&&For(main.Id).LastLevel==150&&For(tv.Id).LastLevel==100,"save clipped device levels");
   routeNotice=null;noticeUntil=DateTime.MinValue;generalRow.UpdateGeneral();
+  peaks.Clear();
+  AddPeak(main.Id,web.Key,.3f);AddPeak(main.Id,web.Key,.005f);
+  AddPeak(usb.Id,music.Key,.77f);AddPeak(usb.Id,web.Key,.027f);
+  PaintPeaks();
+  Assert(chrome.signal.Value>appRows[slot].signal.Value&&generalRow.signal.Value>chrome.signal.Value,"independent app and copy peaks, max per group");
   Shot("mixLimits");
+  double peakBefore=chrome.signal.Value;
+  peaks.Clear();AddPeak(main.Id,web.Key,0);PaintPeaks();
+  Assert(chrome.signal.Value<peakBefore&&chrome.signal.Value>0&&appRows[slot].signal.Value==0,"smooth decay and immediate reset");
+  peaks.Clear();PaintPeaks();
+  Assert(generalRow.signal.Value==0&&chrome.signal.Value==0,"silence clears meters");
   silentOutputs.Add(tv.Id);
   generalRow.mute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));refresh();
   Assert(MixerSilent()&&OutputSilent(usb.Id)&&cfg.MixerMuted.Count==2,"mute active outputs together");

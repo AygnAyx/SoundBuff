@@ -70,7 +70,7 @@ partial class Ses {
   ScrollViewer mixScroll;
   StackPanel mixList;
   TextBlock mixEmpty;
-  readonly Dictionary<string,AppRow> compactRows=new Dictionary<string,AppRow>();
+  internal readonly Dictionary<string,AppRow> compactRows=new Dictionary<string,AppRow>();
   MiniAction flyout=MiniAction.None;
   bool FlyoutOpen{get{return flyout!=MiniAction.None;}}
   internal bool MixerOpen{get{return flyout==MiniAction.Mixer;}}

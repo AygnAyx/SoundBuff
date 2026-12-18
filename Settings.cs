@@ -22,6 +22,8 @@ public class Preferences {
  public int CommonLevel=-1;
  public bool SharedSettings;
  public bool ShareApps;
+ public bool HomeMeter=true,AppMeters=true,FloatMeters=true,MeterGradient=true;
+ public int MeterThickness=2,MeterSpeed=1,MeterOpacity=100;
  public System.Collections.Generic.List<string> MixerMuted=new System.Collections.Generic.List<string>();
  public bool ShouldSerializeMixerMuted(){return MixerMuted.Count>0;}
  public System.Collections.Generic.List<AppRoute> AppRoutes=new System.Collections.Generic.List<AppRoute>();
@@ -38,7 +40,7 @@ public class Preferences {
 partial class Ses {
  static Preferences cfg=new Preferences();
  static string prefs;
- enum Section { App, Sound, Floating, Devices }
+ enum Section { App, Sound, Floating, Devices, Meters }
  static Section section;
  static bool devicesTab{get{return section==Section.Devices;}}
  static bool floatingTab{get{return section==Section.Floating;}}
@@ -107,6 +109,7 @@ partial class Ses {
   Txt("scanHelp").Text=T("Kaldırma işlemi yalnızca bu listeyi etkiler. Ayarlar korunur. Aygıtı geri ekleyebilir veya Windows’ta varsayılan çıkış olarak seçebilirsin.","Removed devices stay in Windows and keep their settings. Use Restore or select the device as the default output in Windows to add it back.");
   Btn("devicesTab").Content=T("Aygıtlar","Devices");
   Txt("setTitle").Text=T("Ayarlar","Settings");
+  Txt("meterLabel").Text=T("Göstergeler","Meters");
   Btn("appTab").Content=T("Uygulama","Application");
   Btn("soundTab").Content=T("Ses","Sound");
   Btn("floatTab").Content=T("Yüzen düğme","Floating");
@@ -114,7 +117,7 @@ partial class Ses {
  static string rowGroup="rows";
  static void Row(string name,Control c){
   var rows=UI<StackPanel>(rowGroup);
-  Grid row=new Grid{Height=devicesTab||floatingTab?40:42};
+  Grid row=new Grid{Height=devicesTab||floatingTab?40:section==Section.Meters?48:42};
   if(rows.Children.Count>0)row.Children.Add(new Border{Height=1,Background=BrushOf("edge"),VerticalAlignment=VerticalAlignment.Top});
   row.Children.Add(new TextBlock{Text=name,FontSize=13,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium});
   c.HorizontalAlignment=HorizontalAlignment.Right;c.VerticalAlignment=VerticalAlignment.Center;
@@ -271,12 +274,13 @@ partial class Ses {
   if(panel!=null)panel.CreatePreview(UI<Border>("floatPreview"));
  }
  static void Rows(){
+  Pick(Btn("meterTab"),section==Section.Meters);
   Pick(Btn("appTab"),section==Section.App);Pick(Btn("soundTab"),soundTab);Pick(Btn("floatTab"),floatingTab&&!devicesTab);Pick(Btn("devicesTab"),devicesTab);
   UI<StackPanel>("rows").Children.Clear();
   var controls=UI<StackPanel>("controls");
   controls.Children.Clear();
   controls.InvalidateMeasure();((StackPanel)controls.Parent).InvalidateMeasure();UI<Border>("controlCard").InvalidateMeasure();
-  UI<Border>("controlCard").Visibility=section==Section.App?Visibility.Visible:Visibility.Collapsed;
+  UI<Border>("controlCard").Visibility=section==Section.App||section==Section.Meters?Visibility.Visible:Visibility.Collapsed;
   UI<Border>("floatPreview").Visibility=floatingTab?Visibility.Visible:Visibility.Collapsed;
   if(floatingTab)PreviewFloating();
   UI<StackPanel>("rows").InvalidateMeasure();
@@ -291,6 +295,7 @@ partial class Ses {
   UI<Grid>("soundCards").Visibility=soundTab?Visibility.Visible:Visibility.Collapsed;
   Txt("info").Visibility=soundTab||section==Section.App?Visibility.Collapsed:Visibility.Visible;
   rowGroup="rows";
+  if(section==Section.Meters){MeterOptions();return;}
   if(devicesTab){DeviceRows();return;}
   if(soundTab){DrawSound();DrawGuard();BalanceLabels();ReadBalance();return;}
   if(!floatingTab){

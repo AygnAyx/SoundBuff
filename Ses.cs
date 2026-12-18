@@ -391,6 +391,7 @@ partial class Ses {
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
   Btn("back").Click+=delegate{Page(false);};
+  Btn("meterTab").Click+=delegate{section=Section.Meters;Page(true);};
   Btn("appTab").Click+=delegate{section=Section.App;Page(true);};
   Btn("soundTab").Click+=delegate{SoundPage(null);};
   Btn("floatTab").Click+=delegate{section=Section.Floating;Page(true);};

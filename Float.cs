@@ -504,7 +504,11 @@ partial class Ses {
    outputs=new System.Collections.Generic.List<Endpoint>{new Endpoint{Id=ActiveKey,Name="1 - VX279",Online=true},second};
    var copy=new SoundSession{Output=second.Id,Key=a.Key,Name=a.Name,Path=a.Path,Level=65,Playing=true,Copied=true};
    var pairs=new System.Collections.Generic.List<SoundSession>{a,a,copy,b};
-   RenderMixer(pairs,false);FlyoutShot("floatMixerOutputs");
+   RenderMixer(pairs,false);
+   peaks.Clear();AddPeak(a.Output,a.Key,.34f);AddPeak(b.Output,b.Key,.034f);AddPeak(second.Id,a.Key,.12f);
+   PaintPeaks();FlyoutShot("floatMixerOutputs");
+   Assert(row.signal.Value>compactRows[RowId(second.Id,a.Key)].signal.Value&&row.signal.Margin.Top+row.signal.Height<=CompactRowHeight,"floating meter fits, separate peak for copy");
+   peaks.Clear();PaintPeaks();
    var other=compactRows[RowId(second.Id,a.Key)];
    Assert(compactRows.Count==3&&row.deviceLabel.Text=="1 - VX279"&&other.deviceLabel.Text==second.Name,"one floating row per output");
    Assert(mixWin.Width==win.Width&&mixWin.Height==10+3*CompactRowHeight&&other.bar.ActualWidth>120,"device caption fits");

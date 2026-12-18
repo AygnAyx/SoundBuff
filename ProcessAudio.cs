@@ -76,6 +76,19 @@ internal sealed class ProcessAudio : IDisposable {
  readonly Thread worker;
  volatile bool ending;
  internal volatile float Gain;
+ internal volatile bool Metering;
+ int peak;
+ internal float TakePeak(){return Interlocked.Exchange(ref peak,0)/32768f;}
+ internal static int Peak(short[] samples,int n){
+  int max=0;
+  for(int i=0;i<n;i++)max=Math.Max(max,Math.Abs((int)samples[i]));
+  return max;
+ }
+ void RecordPeak(short[] samples,int n){
+  int incoming=Peak(samples,n),old;
+  do{old=Volatile.Read(ref peak);if(old>=incoming)return;}
+  while(Interlocked.CompareExchange(ref peak,incoming,old)!=old);
+ }
  internal volatile bool Ready,Failed;
  internal string Error;
  internal long Captured,Written;
@@ -134,6 +147,7 @@ internal sealed class ProcessAudio : IDisposable {
        IntPtr ptr;target.GetBuffer(frames,out ptr);
        try{if(scale>0)Marshal.Copy(samples,0,ptr,n);}
        finally{target.ReleaseBuffer(frames,scale>0?0u:2u);}
+       if(Metering&&scale>0)RecordPeak(samples,n);
        Interlocked.Add(ref Written,frames);
        if(!started&&(padding+frames>=Math.Min(capacity/2,960u)||padding+frames*2>capacity)){sink.Start();started=true;Ready=true;}
       }

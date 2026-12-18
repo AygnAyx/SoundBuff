@@ -50,6 +50,7 @@ partial class Ses {
   UI<CheckBox>("shareApps").Click+=delegate{ShareApps(UI<CheckBox>("shareApps").IsChecked==true);};
   mixSave.Tick+=delegate{SaveMix();};
   if(testing)return;
+  peakTimer.Tick+=delegate{ReadPeaks();};
   mixTimer.Interval=TimeSpan.FromMilliseconds(400);
   mixTimer.Tick+=delegate{PollMixer();};mixTimer.Start();
  }
@@ -126,7 +127,7 @@ partial class Ses {
   RenderMix(lastSessions,false);
   PollMixer();
  }
- static void StopMixer(){mixTimer.Stop();StopCopies();SaveMix();}
+ static void StopMixer(){StopPeakBars();mixTimer.Stop();StopCopies();SaveMix();}
  static void PollMixer(int requested=-1,Dictionary<string,int> targets=null){
   if(testing||mixRunning||exiting)return;
   var rules=cfg.AppLevels.Where(x=>cfg.ShareApps==(x.Output=="*")).ToList();
@@ -134,6 +135,8 @@ partial class Ses {
   bool floating=panel!=null&&panel.MixerOpen;
   bool home=!appsTab&&w.IsVisible&&w.WindowState!=WindowState.Minimized&&UI<ScrollViewer>("outputScroll").IsVisible;
   bool copying=cfg.AppRoutes.Count!=0;
+  bool monitor=!cfg.Paused&&(showing&&cfg.AppMeters||floating&&cfg.FloatMeters);
+  if(!monitor)StopPeakBars();
   if(cfg.Paused||!copying)StopCopies();
   if(cfg.Paused){
    mixer.Reset();
@@ -156,7 +159,7 @@ partial class Ses {
      before[id]=actual;actual=target;
     }
     limits[id]=actual;return actual;
-   },before);
+   },before,monitor&&targets==null);
    if(targets!=null){
     foreach(var bridge in bridges.Values){
      int target;
@@ -180,11 +183,12 @@ partial class Ses {
    if(home||showing)UpdatePlayingOutputs(readings,limits);
    if(showing){generalRow.UpdateGeneral();RenderMix(lastSessions,errors.Contains(output));}
    if(floating)panel.RenderMixer(lastSessions,errors.Contains(output));
+   if(monitor)StartPeakBars();
   }finally{renderLimits=null;mixRunning=false;}
  }
  static double AppPosition(int n){return n<=100?n:100+(n-100)/9.0;}
  static int AppPercent(double x){return (int)Math.Round(x<=100?x:100+9*(x-100));}
- sealed class AppRow{
+ internal sealed partial class AppRow{
   internal readonly Grid root=new Grid{Height=70,Margin=new Thickness(0,0,7,0)};
   internal readonly Slider bar=new Slider{Minimum=0,Maximum=200,SmallChange=1,LargeChange=5,
    IsMoveToPointEnabled=true,Height=22,Cursor=Cursors.Hand,
@@ -218,7 +222,8 @@ partial class Ses {
    deviceLabel.ToolTip=show?DisplayName(ep):null;
    heading.Margin=new Thickness(36,show?0:2,3,0);
    bar.Height=show?16:20;
-   bar.Margin=new Thickness(31,show?27:21,0,0);
+   bar.Margin=new Thickness(31,(show?27:21)-(cfg.FloatMeters?2:0),0,0);
+   LayoutSignal();
    if(show)AutomationProperties.SetName(bar,name.Text+" · "+DisplayName(ep));
   }
   internal AppRow(string id,bool small=false){
@@ -264,6 +269,7 @@ partial class Ses {
      VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=(HorizontalAlignment)i};
     t.SetResourceReference(TextBlock.ForegroundProperty,i==1?"accent":"sub");if(!compact)root.Children.Add(t);
    }
+   root.Children.Add(signal);
    bar.SizeChanged+=delegate{Paint();};
    bar.PreviewMouseLeftButtonDown+=delegate{editingBar=true;};
    bar.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent,new MouseButtonEventHandler(delegate{Finish();}),true);
@@ -302,7 +308,7 @@ partial class Ses {
     bar.IsEnabled=CanAdjust&&Min<MixerMaximum();
     int value=devices.Select(ep=>MixLimit(ep.Id)).DefaultIfEmpty(Level).Max();
     if(multi)bar.ToolTip=T("Tüm çıkışları ayarla · En yüksek seviye gösterilir","Set all outputs · Shows the highest level");
-    bar.Value=AppPosition(value);Paint();
+    LayoutSignal();bar.Value=AppPosition(value);Paint();
    }finally{updating=false;}
   }
   void Finish(){if(editingBar){editingBar=false;CommitValue(false);}}
@@ -412,6 +418,7 @@ partial class Ses {
      Pick(assign,rule!=null);
     }
    }
+   LayoutSignal(s!=null&&s.Playing);
    name.Text=label+(status==""?"":"  ·  "+status);
    name.ToolTip=name.Text;
    string file=s!=null?s.Path:key.StartsWith("exe:",StringComparison.Ordinal)?key.Substring(4):null;

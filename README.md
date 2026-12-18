@@ -24,6 +24,10 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 Genel sekmesinde yüzde değeri ayarlanan seviyeyi gösterir. Arkadaki 15 sütun varsayılan çıkışın son yaklaşık 1,5 saniyedeki sinyal tepelerini soldan sağa sıralar. Yeni örnekler sağda görünür. [Windows çıkış ölçeri](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudiometerinformation) ana ses kısılmadan önceki sinyali ölçer. Gösterge mikrofon kullanmaz veya ses kaydetmez. Sessize alındığında, pencere küçültüldüğünde veya kart gizlendiğinde ölçüm durur.
 
+**Uygulamalar** sekmesinde ve yüzen karıştırıcıda, ses sürgüsünün altındaki ince çubuk o uygulamanın anlık sesini gösterir. Bir uygulama birden fazla çıkışta çalıyorsa her kopya ayrı ölçülür. Genel çubuk o anda en güçlü olan sinyali izler.
+
+**Ayarlar → Göstergeler** bölümünde ana ekran, uygulamalar ve yüzen karıştırıcı göstergelerini ayrı ayrı açabilir, renk ve belirginliği değiştirebilirsiniz. İnce çubukların kalınlığı ve düşüş hızı da ayarlanabilir.
+
 ## Derleme
 
 64 bit Windows, .NET Framework 4.8 ve PowerShell kullanın. Proje klasöründe şu komutu çalıştırın.
