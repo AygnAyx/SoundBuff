@@ -134,19 +134,24 @@ partial class Ses {
   }
   internal void RenderMixer(List<SoundSession> sessions,bool failed){
    if(!MixerOpen||mixWin.IsMouseCaptureWithin)return;
-   var live=sessions.Where(s=>s.Output==ActiveKey&&s.Playing&&s.Key!="system")
-    .GroupBy(s=>s.Key).Select(g=>g.First()).OrderBy(s=>s.Name).ToList();
-   foreach(string key in compactRows.Keys.Except(live.Select(s=>s.Key)).ToArray()){
+   var devices=MixOutputs();
+   var live=sessions.Where(s=>s.Playing&&!s.Failed&&!s.Pending&&s.Key!="system"&&devices.Any(e=>e.Id==s.Output))
+    .GroupBy(s=>RowId(s.Output,s.Key)).Select(g=>g.First())
+    .OrderBy(s=>devices.FindIndex(e=>e.Id==s.Output)).ThenBy(s=>s.Name).ToList();
+   bool identify=live.Any(s=>s.Output!=ActiveKey);
+   foreach(string key in compactRows.Keys.Except(live.Select(s=>RowId(s.Output,s.Key))).ToArray()){
     mixList.Children.Remove(compactRows[key].root);compactRows.Remove(key);
    }
    int index=0;
    foreach(var session in live){
     AppRow row;
-    if(!compactRows.TryGetValue(session.Key,out row))compactRows[session.Key]=row=new AppRow(session.Key,true);
+    string key=RowId(session.Output,session.Key);
+    if(!compactRows.TryGetValue(key,out row))compactRows[key]=row=new AppRow(session.Key,true);
     if(mixList.Children.IndexOf(row.root)!=index){
      mixList.Children.Remove(row.root);mixList.Children.Insert(index,row.root);
     }
-    row.Update(session,cfg.AppLevels.Find(r=>r.Output==MixScope&&r.Key==session.Key));
+    row.Update(session,cfg.AppLevels.Find(r=>r.Output==ScopeFor(session.Output)&&r.Key==session.Key));
+    row.IdentifyOutput(identify?devices.Find(e=>e.Id==session.Output):null);
     index++;
    }
    mixEmpty.Visibility=index==0?Visibility.Visible:Visibility.Collapsed;

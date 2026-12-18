@@ -62,7 +62,7 @@ partial class Ses{
    sb.AppendLine("Device: "+guid.ToString("B"));
    sb.AppendLine("Channel: all");
    var rule=Effective(p);
-   double gain=p.Gain;
+   double gain=Math.Min(p.Gain,Gain(DeviceCap(p)));
    // In protected mode, apply the requested gain inside the processor. If APO
    // cannot load it, the output falls back to unity rather than unbounded boost.
    sb.AppendLine("Preamp: "+Number(rule.Guard?0:gain)+" dB");

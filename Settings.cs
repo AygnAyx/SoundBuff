@@ -18,6 +18,8 @@ public class Preferences {
  public int CommonLevel=-1;
  public bool SharedSettings;
  public bool ShareApps;
+ public System.Collections.Generic.List<string> MixerMuted=new System.Collections.Generic.List<string>();
+ public bool ShouldSerializeMixerMuted(){return MixerMuted.Count>0;}
  public System.Collections.Generic.List<AppRoute> AppRoutes=new System.Collections.Generic.List<AppRoute>();
  public bool ShouldSerializeAppRoutes(){return AppRoutes.Count!=0;}
  public System.Collections.Generic.List<AppLevel> AppLevels=new System.Collections.Generic.List<AppLevel>();

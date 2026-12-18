@@ -71,6 +71,8 @@ internal sealed class ProcessAudio : IDisposable {
  readonly uint pid;
  readonly string output;
  readonly string app;
+ internal string App{get{return app;}}
+ internal string TargetId{get{return output;}}
  readonly Thread worker;
  volatile bool ending;
  internal volatile float Gain;

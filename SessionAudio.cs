@@ -154,7 +154,7 @@ public sealed class SessionAudio {
    if(!known&&rule.Muted==true&&!item.Muted){item.Silence(true);item.Muted=true;}
    if(general>0){
     // While preparing a master increase, do not attenuate a session at the old ceiling.
-    bool follows=beforeRaise>0&&wanted>=beforeRaise&&item.Raw>=.99999f;
+    bool follows=beforeRaise>0&&wanted==beforeRaise&&item.Raw>=.99999f;
     float scalar=follows?1:(float)Math.Min(1,wanted/general);
     if(Math.Abs(scalar-item.Raw)>.000001){item.Write(scalar);item.Raw=scalar;}
    }
@@ -164,12 +164,13 @@ public sealed class SessionAudio {
   item.Level=(int)Math.Round(item.Raw*general);
  }
  internal List<SoundSession> Read(string[] outputs,List<AppLevel> rules,bool shared,List<string> errors,Func<string,int> getGeneral,
-  string risingOutput=null,int beforeRaise=0){
+  Dictionary<string,int> rising){
   var result=new List<SoundSession>();
   foreach(string output in outputs){
    Devices devices=null;Device device=null;object obj=null;SessionList list=null;
    try{
-    int general=getGeneral(output);
+    int general=getGeneral(output),beforeRaise;
+    rising.TryGetValue(output,out beforeRaise);
     devices=(Devices)new Enumerator();devices.GetDevice("{0.0.0.00000000}."+output,out device);
     Guid iid=typeof(SessionManager).GUID;
     device.Activate(ref iid,23,IntPtr.Zero,out obj);
@@ -188,7 +189,7 @@ public sealed class SessionAudio {
       volume.GetMasterVolume(out item.Raw);volume.GetMute(out item.Muted);
       item.Write=n=>{Guid ctx=Guid.Empty;volume.SetMasterVolume(n,ref ctx);};
       item.Silence=on=>{Guid ctx=Guid.Empty;volume.SetMute(on,ref ctx);};
-      Balance(item,rules,shared,general,output==risingOutput?beforeRaise:0);
+      Balance(item,rules,shared,general,beforeRaise);
       item.Write=null;item.Silence=null;
       result.Add(item);
      }catch(COMException){}catch(InvalidCastException){}

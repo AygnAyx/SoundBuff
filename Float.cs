@@ -406,6 +406,21 @@ partial class Ses {
    Assert(cfg.AppLevels.Exists(x=>x.Key==a.Key&&x.Level==Level)&&Level==110,"floating cap");
    row.bar.Value=40;SaveMix();ReadSettings();
    Assert(cfg.AppLevels.Exists(x=>x.Key==a.Key&&x.Level==40)&&Level==110,"floating edit saved");
+   var previousOutputs=outputs;
+   var second=new Endpoint{Id="float-second",Name="USB Kulaklık",Online=true};
+   outputs=new System.Collections.Generic.List<Endpoint>{new Endpoint{Id=ActiveKey,Name="1 - VX279",Online=true},second};
+   var copy=new SoundSession{Output=second.Id,Key=a.Key,Name=a.Name,Path=a.Path,Level=65,Playing=true,Copied=true};
+   var pairs=new System.Collections.Generic.List<SoundSession>{a,a,copy,b};
+   RenderMixer(pairs,false);FlyoutShot("floatMixerOutputs");
+   var other=compactRows[RowId(second.Id,a.Key)];
+   Assert(compactRows.Count==3&&row.deviceLabel.Text=="1 - VX279"&&other.deviceLabel.Text==second.Name,"one floating row per output");
+   Assert(mixWin.Width==win.Width&&mixWin.Height==10+3*CompactRowHeight&&other.bar.ActualWidth>120,"device caption fits");
+   other.bar.Value=30;
+   Assert(cfg.AppLevels.Exists(x=>x.Output==second.Id&&x.Key==a.Key&&x.Level==30)&&
+    cfg.AppLevels.Exists(x=>x.Output==ActiveKey&&x.Key==a.Key&&x.Level==40),"floating edit isolates copy");
+   cfg.AppLevels.RemoveAll(x=>x.Output==second.Id);cfg.Profiles.RemoveAll(x=>x.Id==second.Id);
+   outputs=previousOutputs;RenderMixer(lastSessions,false);
+   Assert(row.deviceLabel.Visibility==Visibility.Collapsed&&compactRows.Count==2,"hide label after disconnect");
    a.Playing=false;RenderMixer(lastSessions,false);
    Assert(mixWin.Height==10+CompactRowHeight,"single row mixer");
    Assert(compactRows.Count==1&&compactRows.ContainsKey(b.Key),"inactive removed");

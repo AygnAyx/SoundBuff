@@ -318,18 +318,21 @@ partial class Ses {
   int sys=cfg.Integrated&&!gainOnly?Math.Min(100,n):master;
   Commit(sys,Gain(n));
  }
+ static bool ConfirmLevel(int n,bool rising){
+  if(!cfg.Warn||n<=confirmed||!rising)return true;
+  if(testing)throw new Exception("Unexpected warning");
+  if(!w.IsVisible||w.WindowState==WindowState.Minimized||!w.IsActive)Open();
+  string prompt=T("Yüksek ses işitmeye zarar verebilir ve sesi bozabilir. ","High volume can damage hearing and cause distortion. ")+P(n)+" ("+Db(Gain(n))+") "+T("uygulansın mı?","— continue?");
+  if(MessageBox.Show(w,prompt,"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
+  confirmed=n;
+  return true;
+ }
  static void Commit(int sys,double db){
   if(!CanAdjust||busy)return;
   int before=master;
   busy=true;
   try{
-   if(cfg.Warn&&Percent(db)>confirmed&&(db>current||(cfg.Integrated&&sys>master))){
-    if(testing)throw new Exception("Unexpected warning");
-    Open();
-    string prompt=T("Yüksek ses işitmeye zarar verebilir ve sesi bozabilir. ","High volume can damage hearing and cause distortion. ")+P(Percent(db))+" ("+Db(db)+") "+T("uygulansın mı?","— continue?");
-    if(MessageBox.Show(w,prompt,"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-    confirmed=Percent(db);
-   }
+   if(!ConfirmLevel(Percent(db),db>current||(cfg.Integrated&&sys>master)))return;
    if(db==current&&(!cfg.Integrated||sys==master))return;
    if(HasApo&&ReadProfile()!=original)throw new Exception(T("Profil değişti.","Profile changed."));
    // Lower gain before raising master volume. Raise gain only after Windows accepts the new level.

@@ -8,6 +8,9 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 **Uygulamalar** sekmesinde bağlı çıkışların başlığına tıklayarak o aygıtın listesini açıp kapatın. Uygulama önce bir ses oturumu başlatmalıdır. Sistem sesleri ayrı uygulamalar gibi taşınamaz.
 
+- **Genel ses** listelenen tüm bağlı çıkışları birlikte ayarlar. Seviyeler farklıysa çubuk en yüksek değeri gösterir. Her uygulama ve kopyası kendi çıkışının seviyesini, aygıt sınırını ve genel üst sınırı aşmadan çalışır. Equalizer APO etkin olmayan çıkışlar en fazla %100’e ulaşır. Windows ile eşitleme kapalıyken yalnızca kazanç ayarlanır.
+- **Sessize al** bu sekmede tüm çıkışları susturur. Sesi yeniden açtığınızda önceden sessizde olan çıkışlar sessiz kalır.
+- **Yüzen karıştırıcı** ek çıkışta ses çalarken uygulama adının altında aygıtı gösterir. Aynı uygulamayı iki çıkışta ayrı satırlardan ayarlayabilirsiniz.
 - **Taşı** seçilen uygulamanın Windows çıkışını değiştirir ve ek kopyalarını kapatır. Uygulama önceki çıkışta kalırsa oynatmayı veya uygulamayı yeniden başlatın. Kendi ses aygıtını doğrudan seçen uygulamalar Windows tercihini yok sayabilir.
 - **Kopyala** mevcut çıkışı korur. Her ek çıkış için tekrarlayın. SoundBuff çalışırken, seçilen işlemin sesini ve alt işlemlerini WASAPI üzerinden diğer aygıtlara iletir. Kaynak sessize alındığında kopyalar da susar. Bir kopyayı tek başına kısabilir veya **Kaldır** ile durdurabilirsiniz.
 - **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.

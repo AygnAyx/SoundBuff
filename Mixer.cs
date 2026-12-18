@@ -26,6 +26,7 @@ partial class Ses {
   mixSave.Stop();
   if(mixDirty){Persist();mixDirty=false;}
  }
+ static Dictionary<string,int> renderLimits;
  static bool historyOpen;
  static void ShowHistory(int count){
   Txt("historyTitle").Text=T("Geçmiş","History")+"  ·  "+count;
@@ -79,7 +80,7 @@ partial class Ses {
   bool changed=mixerOutput!=ActiveKey||mixerPaused!=cfg.Paused;
   bool levelChanged=lastMixLevel!=Level;
   if(!changed&&!cfg.Paused&&!applyingSwitch&&Available&&lastMixLevel>0&&Level>lastMixLevel)
-   RaiseMaxApps(lastMixLevel,Level);
+   RaiseMaxApps(lastMixLevel,Level,MixScope);
   lastMixLevel=Level;
   generalRow.UpdateGeneral();
   bool muteChanged=mixerMuted!=Master.Muted;
@@ -94,14 +95,16 @@ partial class Ses {
   if(changed||levelChanged||muteChanged)PollMixer();
   if(muteChanged)foreach(var row in appRows.Values)row.Paint();
  }
- static void RaiseMaxApps(int before,int after){
+ static void RaiseMaxApps(int before,int after,string scope){
+  if(before<=0||before>=after)return;
   bool edited=false;
   foreach(var rule in cfg.AppLevels){
-   if(rule.Output!=MixScope||rule.Level<before||rule.Level>=after)continue;
-   var session=lastSessions.Where(s=>s.Output==ActiveKey&&s.Key==rule.Key)
-    .OrderByDescending(s=>s.Playing).FirstOrDefault();
+   // A saved value above the old ceiling was only temporarily clipped.
+   if(rule.Output!=scope||rule.Level!=before)continue;
+   var session=lastSessions.Where(s=>(scope=="*"||s.Output==scope)&&s.Key==rule.Key)
+    .OrderByDescending(s=>s.Playing).ThenByDescending(s=>s.Level).FirstOrDefault();
    // Keep a quieter Windows mixer setting, and leave dormant capped values intact.
-   if(session!=null?session.Level<before:rule.Level!=before)continue;
+   if(session!=null&&session.Level<before)continue;
    rule.Level=after;
    edited=true;
   }
@@ -123,18 +126,8 @@ partial class Ses {
   RenderMix(lastSessions,false);
   PollMixer();
  }
- static int MixLimit(string id){
-  if(String.IsNullOrEmpty(id))return 0;
-  if(id==ActiveKey)return Math.Max(0,Math.Min(MaxLevel,Level));
-  int windows=100;
-  if(cfg.Integrated&&!testing)try{windows=Master.Inspect("{0.0.0.00000000}."+id);}catch{return 0;}
-  if(windows<100)return Math.Max(0,windows);
-  if(!testing&&(!managed||!inventory.Any(x=>x.Id==id&&x.Attached&&!x.Disabled)))return 100;
-  var p=For(id);
-  return Math.Min(DeviceCap(p),Percent(p.Gain));
- }
  static void StopMixer(){mixTimer.Stop();StopCopies();SaveMix();}
- static void PollMixer(int requested=-1){
+ static void PollMixer(int requested=-1,Dictionary<string,int> targets=null){
   if(testing||mixRunning||exiting)return;
   var rules=cfg.AppLevels.Where(x=>cfg.ShareApps==(x.Output=="*")).ToList();
   bool showing=appsTab&&w.IsVisible&&UI<Grid>("appVolume").IsVisible&&w.WindowState!=WindowState.Minimized;
@@ -149,31 +142,45 @@ partial class Ses {
   }
   if(!home&&!floating&&!showing&&!copying&&rules.Count==0){mixer.Reset();return;}
   string output=ActiveKey;
-  var ids=inventory.Where(x=>x.Online&&(home||showing||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
+  var ids=outputs.Where(x=>x.Online&&(home||showing||floating||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
    .Concat(new[]{output}).Where(id=>!String.IsNullOrEmpty(id)).Distinct().ToArray();
   mixRunning=true;
   try{
    var errors=new List<string>();
    var limits=new Dictionary<string,int>();
+   if(requested>=0)targets=new Dictionary<string,int>{{output,requested}};
+   var before=new Dictionary<string,int>();
    var readings=mixer.Read(ids,rules,cfg.ShareApps,errors,id=>{
-    int limit=id==output&&requested>=0?requested:MixLimit(id);
-    limits[id]=limit;
-    return limit;
-   },
-    requested>Level?output:null,Level);
-   if(requested>=0)return;
+    int actual=MixLimit(id),target;
+    if(targets!=null&&targets.TryGetValue(id,out target)&&target>actual){
+     before[id]=actual;actual=target;
+    }
+    limits[id]=actual;return actual;
+   },before);
+   if(targets!=null){
+    foreach(var bridge in bridges.Values){
+     int target;
+     if(!targets.TryGetValue(bridge.TargetId,out target)||target<=0)continue;
+     var rule=rules.Find(r=>r.Key==bridge.App&&r.Output==ScopeFor(bridge.TargetId));
+     if(rule!=null)bridge.Gain=Math.Min(bridge.Gain,rule.Level/(float)target);
+    }
+    return;
+   }
    mixErrors=new HashSet<string>(errors);
    silentOutputs.Clear();
    foreach(var id in ids.Where(i=>i!=output)){
     try{if(Master.OutputMuted("{0.0.0.00000000}."+id))silentOutputs.Add(id);}
     catch{mixErrors.Add(id);}
    }
+   // Use the same endpoint sample for every app and copy in this frame.
+   renderLimits=limits;
+   if(cfg.MixerMuted.RemoveAll(id=>ids.Contains(id)&&!mixErrors.Contains(id)&&!OutputSilent(id))>0)Persist();
    if(copying)AppendCopies(readings);
    lastSessions=readings;
    if(home||showing)UpdatePlayingOutputs(readings,limits);
-   if(showing&&requested<0)RenderMix(lastSessions,errors.Contains(output));
-   if(floating&&requested<0)panel.RenderMixer(lastSessions,errors.Contains(output));
-  }finally{mixRunning=false;}
+   if(showing){generalRow.UpdateGeneral();RenderMix(lastSessions,errors.Contains(output));}
+   if(floating)panel.RenderMixer(lastSessions,errors.Contains(output));
+  }finally{renderLimits=null;mixRunning=false;}
  }
  static double AppPosition(int n){return n<=100?n:100+(n-100)/9.0;}
  static int AppPercent(double x){return (int)Math.Round(x<=100?x:100+9*(x-100));}
@@ -202,6 +209,18 @@ partial class Ses {
   bool updating,muted,editingBar,sourceSilent;
   readonly TextBlock[] ticks=new TextBlock[3];
   internal string Reading{get{return amount.Text;}}
+  internal readonly TextBlock deviceLabel;
+  readonly DockPanel heading;
+  internal void IdentifyOutput(Endpoint ep){
+   bool show=ep!=null;
+   deviceLabel.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+   deviceLabel.Text=show?CompactDeviceName(ep):"";
+   deviceLabel.ToolTip=show?DisplayName(ep):null;
+   heading.Margin=new Thickness(36,show?0:2,3,0);
+   bar.Height=show?16:20;
+   bar.Margin=new Thickness(31,show?27:21,0,0);
+   if(show)AutomationProperties.SetName(bar,name.Text+" · "+DisplayName(ep));
+  }
   internal AppRow(string id,bool small=false){
    compact=small;key=id;bar.Template=(ControlTemplate)w.FindResource("appSlider");
    mute.Style=(Style)w.FindResource("ico");
@@ -219,7 +238,10 @@ partial class Ses {
     bar.Height=20;bar.Margin=new Thickness(31,21,0,0);bar.Focusable=false;
     name.FontSize=12;amount.FontSize=12;
     root.Children.Remove(name);root.Children.Remove(amount);
-    var heading=new DockPanel{Margin=new Thickness(36,2,3,0),VerticalAlignment=VerticalAlignment.Top};
+    deviceLabel=new TextBlock{FontSize=10.5,Margin=new Thickness(36,14,3,0),VerticalAlignment=VerticalAlignment.Top,
+     TextTrimming=TextTrimming.CharacterEllipsis,Visibility=Visibility.Collapsed};
+    deviceLabel.SetResourceReference(TextBlock.ForegroundProperty,"sub");root.Children.Add(deviceLabel);
+    heading=new DockPanel{Margin=new Thickness(36,2,3,0),VerticalAlignment=VerticalAlignment.Top};
     name.Margin=new Thickness(0);amount.Margin=new Thickness(5,0,0,0);
     DockPanel.SetDock(amount,Dock.Right);
     heading.Children.Add(amount);heading.Children.Add(name);root.Children.Add(heading);
@@ -248,13 +270,13 @@ partial class Ses {
    bar.LostMouseCapture+=delegate{Finish();};
    bar.ValueChanged+=delegate{
     if(updating)return;
-    int min=General?Min:0,limit=General?MaxLevel:MixLimit(output);
+    int min=General?Min:0,limit=General?MixerMaximum():MixLimit(output);
     double position=Math.Max(AppPosition(min),Math.Min(bar.Value,AppPosition(limit)));
     if(position!=bar.Value){updating=true;bar.Value=position;updating=false;}
     Paint();
     if(!editingBar)CommitValue(false);
    };
-   mute.Click+=delegate{if(General)ToggleMute();else CommitValue(true);};
+   mute.Click+=delegate{if(General)ToggleMixerMute();else CommitValue(true);};
    forget.Click+=delegate{
     if(scope!=ScopeFor(output)||cfg.Paused)return;
     PutLevel(scope,key,title,-1);Persist();RenderMix(lastSessions,false);PollMixer();
@@ -264,8 +286,10 @@ partial class Ses {
    if(editingBar||updating)return;
    updating=true;
    try{
+    var devices=MixOutputs();
+    bool multi=devices.Count>1;
     title=name.Text=T("Genel ses","General volume");
-    Txt("limitHint").Text=Master.Muted?T("Genel ses kapalı. Uygulama seviyeleri korunuyor.","Muted. App levels are preserved."):
+    Txt("limitHint").Text=multi?T("Tüm çıkışlar aygıt sınırlarına göre ayarlanır.","All outputs respect their device limits."):Master.Muted?T("Genel ses kapalı. Uygulama seviyeleri korunuyor.","Muted. App levels are preserved."):
      T("Her uygulama kendi çıkışının ses seviyesiyle sınırlıdır.","Each app is limited by its output volume.");
     if(routeNotice!=null&&DateTime.UtcNow<noticeUntil)Txt("limitHint").Text=routeNotice;
     else Txt("limitHint").ToolTip=null;
@@ -275,8 +299,10 @@ partial class Ses {
     ticks[0].Text=P(0);ticks[1].Text=P(100);ticks[2].Text=P(1000);
     AutomationProperties.SetName(bar,title);
     bar.ToolTip=T("Genel ses ve uygulamaların üst sınırı","General volume and app volume ceiling");
-    bar.IsEnabled=CanAdjust&&Min<MaxLevel;
-    bar.Value=AppPosition(Level);Paint();
+    bar.IsEnabled=CanAdjust&&Min<MixerMaximum();
+    int value=devices.Select(ep=>MixLimit(ep.Id)).DefaultIfEmpty(Level).Max();
+    if(multi)bar.ToolTip=T("Tüm çıkışları ayarla · En yüksek seviye gösterilir","Set all outputs · Shows the highest level");
+    bar.Value=AppPosition(value);Paint();
    }finally{updating=false;}
   }
   void Finish(){if(editingBar){editingBar=false;CommitValue(false);}}
@@ -288,7 +314,7 @@ partial class Ses {
     ceiling.Width=Math.Max(0,bar.ActualWidth-14-start-6);
     ceiling.Margin=new Thickness(52+start,33,0,0);
    }
-   bool blocked=General?Master.Muted:OutputSilent(output)||sourceSilent;
+   bool blocked=General?MixerSilent():OutputSilent(output)||sourceSilent;
    bool silent=blocked||muted;
    amount.Text=P(muted&&!blocked?0:n);
    amount.Foreground=silent?BrushOf("sub"):new SolidColorBrush(ReadingColor(n));
@@ -297,7 +323,7 @@ partial class Ses {
    mute.Background=BrushOf(silent?"tint":"chip");mute.Foreground=BrushOf(silent?"accent":"ink");
    mute.IsEnabled=General?!cfg.Paused&&master>=0:!blocked;
    ToolTipService.SetShowOnDisabled(mute,true);
-   mute.ToolTip=General?MuteLabel():blocked?T("Kaynak veya çıkış sessizde","Source or output muted"):
+   mute.ToolTip=General?(MixOutputs().Count<=1?MuteLabel():blocked?T("Çıkışların sesini aç","Unmute outputs"):T("Tüm çıkışları sessize al","Mute all outputs")):blocked?T("Kaynak veya çıkış sessizde","Source or output muted"):
     muted?T("Sesi aç","Unmute")+" · "+P(n):T("Sessize al","Mute");
    AutomationProperties.SetName(mute,title+" · "+mute.ToolTip);
    var fill=new LinearGradientBrush{MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(7,0),
@@ -311,7 +337,7 @@ partial class Ses {
   }
   void CommitValue(bool toggle){
    if(General){
-    if(output==ActiveKey)ApplyLevel(AppPercent(bar.Value),false);
+    if(output==ActiveKey)ApplyMixerLevel(AppPercent(bar.Value));
     UpdateGeneral();return;
    }
    if(updating||scope!=ScopeFor(output)||cfg.Paused||toggle&&(OutputSilent(output)||sourceSilent)||
@@ -401,7 +427,7 @@ partial class Ses {
     int cap=MixLimit(output);
     if(compact)bar.Maximum=AppPosition(Math.Max(1,cap));
     bar.IsEnabled=cap>0;
-    bar.ToolTip=T("Genel ses sınırı ","General volume limit ")+P(cap)+
+    bar.ToolTip=T("Çıkış sınırı ","Output limit ")+P(cap)+
      (r!=null&&r.Level>cap?T("  ·  Kayıtlı ","  ·  Saved ")+P(r.Level):"");
     bar.Value=AppPosition(Math.Min(cap,s==null?r.Level:s.Level));Paint();
    }
