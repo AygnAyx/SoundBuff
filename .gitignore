@@ -1,0 +1,30 @@
+# Local settings and developer tools
+.vs/
+.vscode/
+.cursor/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+preferences.xml
+__pycache__/
+*.pyc
+
+# Build outputs
+bin/
+obj/
+*.exe
+*.pdb
+*.dll
+!/SesArtiDynamics.dll
+*.zip
+
+# UI and audio test outputs
+/*.png
+/mint.ico
+/result.txt
+/probe.wav
+*.log
+Thumbs.db
+[Dd]esktop.ini

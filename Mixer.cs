@@ -1,0 +1,399 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+partial class Ses {
+ static readonly SessionAudio mixer=new SessionAudio();
+ static readonly Dictionary<string,AppRow> appRows=new Dictionary<string,AppRow>();
+ static AppRow generalRow;
+ static int lastMixLevel=-1;
+ static bool appsTab,mixRunning,mixDirty;
+ static readonly DispatcherTimer mixTimer=new DispatcherTimer();
+ static readonly HashSet<string> mixWarnings=new HashSet<string>();
+ static string mixerOutput;
+ static bool mixerPaused,mixerMuted;
+ static List<SoundSession> lastSessions=new List<SoundSession>();
+ static readonly DispatcherTimer mixSave=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
+ static string MixScope{get{return cfg.ShareApps?"*":ActiveKey;}}
+ static void SaveMix(){
+  mixSave.Stop();
+  if(mixDirty){Persist();mixDirty=false;}
+ }
+ static bool historyOpen;
+ static void ShowHistory(int count){
+  Txt("historyTitle").Text=T("Geçmiş","History")+"  ·  "+count;
+  Txt("historyArrow").Text=historyOpen?"\uE70D":"\uE76C";
+  UI<Border>("pastCard").Visibility=historyOpen&&count>0?Visibility.Visible:Visibility.Collapsed;
+ }
+ static void BindMixer(){
+  UI<ContentControl>("mixGlyph").Content=MixerGlyph(16);
+  Btn("historyButton").Click+=delegate{
+   historyOpen=!historyOpen;ShowHistory(UI<StackPanel>("historyRows").Children.Count);
+   if(historyOpen){
+    var list=UI<ScrollViewer>("appScroll");
+    list.UpdateLayout();UI<Grid>("historyHeading").BringIntoView();
+    list.ScrollToVerticalOffset(Math.Max(0,UI<Grid>("historyHeading").TranslatePoint(new Point(),UI<StackPanel>("appRows")).Y-4));
+   }
+  };
+  generalRow=new AppRow(null);
+  UI<Grid>("mixHeader").Children.Add(generalRow.root);
+  Btn("mainLevels").Click+=delegate{ShowApps(false);};
+  Btn("appLevels").Click+=delegate{ShowApps(true);};
+  UI<CheckBox>("shareApps").Click+=delegate{ShareApps(UI<CheckBox>("shareApps").IsChecked==true);};
+  mixSave.Tick+=delegate{SaveMix();};
+  if(testing)return;
+  mixTimer.Interval=TimeSpan.FromMilliseconds(400);
+  mixTimer.Tick+=delegate{PollMixer();};mixTimer.Start();
+ }
+ static void MixerLabels(){
+  Tip("mainLevels",T("Genel","General"));
+  Tip("appLevels",T("Uygulamalar","Applications"));
+  Txt("generalTabLabel").Text=T("Genel","General");Txt("appsTabLabel").Text=T("Uygulamalar","Applications");
+  ShowHistory(UI<StackPanel>("historyRows").Children.Count);
+  Pick(Btn("mainLevels"),!appsTab);Pick(Btn("appLevels"),appsTab);
+  var check=UI<CheckBox>("shareApps");
+  Txt("shareLabel").Text=T("Uygulama seslerini tüm aygıtlarda paylaş","Share app volumes across devices");
+  AutomationProperties.SetName(check,Txt("shareLabel").Text);
+  check.ToolTip=T("Bu çıkışta ayarladığın uygulama seviyelerini tüm çıkışlarda kullan. Kapatınca ayrı ayarlara dönersin.",
+   "Use this output’s saved app levels on all outputs. Turn off to return to individual settings.");
+  check.IsChecked=cfg.ShareApps;
+  if(generalRow!=null)generalRow.UpdateGeneral();
+ }
+ static void ShowApps(bool enabled){
+  appsTab=enabled;
+  UI<StackPanel>("mainVolume").Visibility=enabled?Visibility.Collapsed:Visibility.Visible;
+  UI<StackPanel>("generalDetails").Visibility=enabled?Visibility.Collapsed:Visibility.Visible;
+  UI<Grid>("appVolume").Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
+  MixerLabels();
+  if(enabled){generalRow.UpdateGeneral();RenderMix(lastSessions,false);PollMixer();}
+  else SaveMix();
+ }
+ static void MixerState(){
+  bool changed=mixerOutput!=ActiveKey||mixerPaused!=cfg.Paused;
+  bool levelChanged=lastMixLevel!=Level;
+  if(!changed&&!cfg.Paused&&!applyingSwitch&&Available&&lastMixLevel>0&&Level>lastMixLevel)
+   RaiseMaxApps(lastMixLevel,Level);
+  lastMixLevel=Level;
+  generalRow.UpdateGeneral();
+  bool muteChanged=mixerMuted!=Master.Muted;
+  mixerMuted=Master.Muted;
+  mixerOutput=ActiveKey;mixerPaused=cfg.Paused;
+  UI<CheckBox>("shareApps").IsEnabled=!cfg.Paused&&!String.IsNullOrEmpty(ActiveKey);
+  if(changed){
+   UI<ScrollViewer>("appScroll").ScrollToTop();
+   lastSessions.Clear();
+   if(appsTab)RenderMix(lastSessions,false);
+  }
+  if(changed||levelChanged)PollMixer();
+  if(muteChanged)foreach(var row in appRows.Values)row.Paint();
+ }
+ static void RaiseMaxApps(int before,int after){
+  bool edited=false;
+  foreach(var rule in cfg.AppLevels){
+   if(rule.Output!=MixScope||rule.Level<before||rule.Level>=after)continue;
+   var session=lastSessions.Where(s=>s.Output==ActiveKey&&s.Key==rule.Key)
+    .OrderByDescending(s=>s.Playing).FirstOrDefault();
+   // Keep a quieter Windows mixer setting, and leave dormant capped values intact.
+   if(session!=null?session.Level<before:rule.Level!=before)continue;
+   rule.Level=after;
+   edited=true;
+  }
+  if(edited){mixDirty=true;mixSave.Stop();mixSave.Start();}
+ }
+ static void PutLevel(string scope,string key,string name,int level,bool? muted=null){
+  cfg.AppLevels.RemoveAll(x=>x.Output==scope&&x.Key==key);
+  if(level>=0)cfg.AppLevels.Add(new AppLevel{Output=scope,Key=key,Name=name,Level=Math.Min(1000,level),Muted=muted});
+ }
+ static void ShareApps(bool on){
+  if(on==cfg.ShareApps||cfg.Paused||ActiveKey=="")return;
+  if(on){
+   // Preserve device-specific values so leaving shared mode is reversible.
+   foreach(var r in cfg.AppLevels.Where(x=>x.Output==ActiveKey).ToArray())
+    PutLevel("*",r.Key,r.Name,r.Level,r.Muted);
+  }
+  cfg.ShareApps=on;
+  MixerLabels();Persist();
+  RenderMix(lastSessions,false);
+  PollMixer();
+ }
+ static int MixLimit(string id){
+  if(String.IsNullOrEmpty(id))return 0;
+  if(id==ActiveKey)return Math.Max(0,Math.Min(MaxLevel,Level));
+  int windows=cfg.Integrated&&!testing?Master.Inspect("{0.0.0.00000000}."+id):100;
+  if(windows<100)return Math.Max(0,windows);
+  if(!testing&&(!managed||!inventory.Any(x=>x.Id==id&&x.Attached&&!x.Disabled)))return 100;
+  var p=For(id);
+  return Math.Min(DeviceCap(p),Percent(p.Gain));
+ }
+ static void StopMixer(){mixTimer.Stop();SaveMix();}
+ static void PollMixer(int requested=-1){
+  if(testing||mixRunning||exiting)return;
+  var rules=cfg.AppLevels.Where(x=>cfg.ShareApps==(x.Output=="*")).ToList();
+  bool showing=appsTab&&w.IsVisible&&UI<Grid>("appVolume").IsVisible&&w.WindowState!=WindowState.Minimized;
+  bool floating=panel!=null&&panel.MixerOpen;
+  if(cfg.Paused||!floating&&!showing&&rules.Count==0){mixer.Reset();return;}
+  string output=ActiveKey;
+  var ids=inventory.Where(x=>x.Online&&(cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
+   .Concat(new[]{output}).Where(id=>!String.IsNullOrEmpty(id)).Distinct().ToArray();
+  mixRunning=true;
+  try{
+   var errors=new List<string>();
+   var readings=mixer.Read(ids,rules,cfg.ShareApps,errors,id=>id==output&&requested>=0?requested:MixLimit(id),
+    requested>Level?output:null,Level);
+   if(requested>=0)return;
+   lastSessions=readings;
+   if(showing&&requested<0)RenderMix(lastSessions,errors.Contains(output));
+   if(floating&&requested<0)panel.RenderMixer(lastSessions,errors.Contains(output));
+  }finally{mixRunning=false;}
+ }
+ static void RenderMix(List<SoundSession> sessions,bool failed){
+  var host=UI<StackPanel>("appRows");
+  var current=UI<StackPanel>("liveRows");
+  var past=UI<StackPanel>("historyRows");
+  var saved=cfg.AppLevels.Where(x=>x.Output==MixScope).ToList();
+  var live=sessions.Where(s=>s.Output==ActiveKey).GroupBy(s=>s.Key)
+   .Select(g=>g.OrderByDescending(s=>s.Playing).First()).ToList();
+  var keys=live.OrderBy(s=>s.Key=="system"?2:s.Playing?0:1).ThenBy(s=>s.Name)
+   .Select(s=>s.Key).Concat(saved.AsEnumerable().Reverse().Select(r=>r.Key)).Distinct().ToList();
+  foreach(var old in appRows.Keys.Except(keys).ToArray()){
+   var row=appRows[old].root;
+   ((Panel)row.Parent).Children.Remove(row);appRows.Remove(old);
+  }
+  int activeIndex=0,pastIndex=0;
+  foreach(string key in keys){
+   var info=live.Find(s=>s.Key==key);
+   var rule=saved.Find(r=>r.Key==key);
+   AppRow row;
+   if(!appRows.TryGetValue(key,out row))appRows[key]=row=new AppRow(key);
+   var section=info==null?past:current;
+   int index=info==null?pastIndex++:activeIndex++;
+   if(section.Children.IndexOf(row.root)!=index){
+    var parent=row.root.Parent as Panel;
+    if(parent!=null)parent.Children.Remove(row.root);
+    section.Children.Insert(index,row.root);
+   }
+   row.separator.Visibility=index==0?Visibility.Collapsed:Visibility.Visible;
+   row.Update(info,rule);
+  }
+  ShowHistory(pastIndex);
+  UI<Grid>("historyHeading").Visibility=pastIndex>0?Visibility.Visible:Visibility.Collapsed;
+  var empty=Txt("appEmpty");
+  empty.Text=String.IsNullOrEmpty(ActiveKey)?T("Ses çıkışı bulunamadı.","No audio output."):
+   failed?T("Uygulamalar okunamadı. Yeniden deneniyor.","Could not read sessions. Retrying."):
+   pastIndex==0&&keys.All(k=>k=="system")?T("Ses çalan uygulamalar burada görünür.","Apps appear here when they play audio."):"";
+  empty.Visibility=empty.Text==""?Visibility.Collapsed:Visibility.Visible;
+  host.IsEnabled=!cfg.Paused&&!String.IsNullOrEmpty(ActiveKey);
+  host.Opacity=host.IsEnabled?1:.5;
+ }
+ static double AppPosition(int n){return n<=100?n:100+(n-100)/9.0;}
+ static int AppPercent(double x){return (int)Math.Round(x<=100?x:100+9*(x-100));}
+ sealed class AppRow{
+  internal readonly Grid root=new Grid{Height=70,Margin=new Thickness(0,0,7,0)};
+  internal readonly Slider bar=new Slider{Minimum=0,Maximum=200,SmallChange=1,LargeChange=5,
+   IsMoveToPointEnabled=true,Height=22,Cursor=Cursors.Hand,
+   VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(39,24,43,0)};
+  internal readonly Button mute=new Button{Width=36,Height=36,FontSize=16,Margin=new Thickness(0,0,1,0),
+   HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+  internal readonly MenuItem forget=new MenuItem();
+  readonly TextBlock name=new TextBlock{FontSize=13,FontWeight=FontWeights.SemiBold,Margin=new Thickness(44,5,102,0),
+   VerticalAlignment=VerticalAlignment.Top,TextTrimming=TextTrimming.CharacterEllipsis};
+  readonly TextBlock amount=new TextBlock{FontSize=13,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,5,47,0),
+   VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Right};
+  readonly Border icon=new Border{Width=36,Height=36,CornerRadius=new CornerRadius(10),HorizontalAlignment=HorizontalAlignment.Left};
+  readonly string key;
+  readonly bool compact;
+  bool General{get{return key==null;}}
+  internal readonly Border separator=new Border{Height=1,VerticalAlignment=VerticalAlignment.Top,Opacity=.68,Margin=new Thickness(44,0,0,0)};
+  readonly Border ceiling=new Border{Height=5,HorizontalAlignment=HorizontalAlignment.Left,
+   VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false,CornerRadius=new CornerRadius(1)};
+  string title,scope,output,iconPath;
+  bool updating,muted,editingBar;
+  readonly TextBlock[] ticks=new TextBlock[3];
+  internal string Reading{get{return amount.Text;}}
+  internal AppRow(string id,bool small=false){
+   compact=small;key=id;bar.Template=(ControlTemplate)w.FindResource("appSlider");
+   mute.Style=(Style)w.FindResource("ico");
+   icon.SetResourceReference(Border.BackgroundProperty,"chip");
+   amount.SetResourceReference(TextBlock.ForegroundProperty,"accent");
+   if(!General&&!compact){separator.SetResourceReference(Border.BackgroundProperty,"edge");root.Children.Add(separator);}
+   root.Children.Add(icon);root.Children.Add(name);root.Children.Add(amount);root.Children.Add(bar);root.Children.Add(mute);
+   if(General){
+    name.SetResourceReference(TextBlock.ForegroundProperty,"accent");
+    icon.Child=new Control{Template=(ControlTemplate)w.FindResource("appLogo"),Focusable=false,
+     Background=BrushOf("accent"),Foreground=BrushOf("onAccent")};
+   }else if(compact){
+    root.Height=FloatingPanel.CompactRowHeight;root.Margin=new Thickness(0);
+    icon.Width=icon.Height=28;icon.CornerRadius=new CornerRadius(8);
+    bar.Height=20;bar.Margin=new Thickness(31,21,0,0);bar.Focusable=false;
+    name.FontSize=12;amount.FontSize=12;
+    root.Children.Remove(name);root.Children.Remove(amount);
+    var heading=new DockPanel{Margin=new Thickness(36,2,3,0),VerticalAlignment=VerticalAlignment.Top};
+    name.Margin=new Thickness(0);amount.Margin=new Thickness(5,0,0,0);
+    DockPanel.SetDock(amount,Dock.Right);
+    heading.Children.Add(amount);heading.Children.Add(name);root.Children.Add(heading);
+    mute.Visibility=Visibility.Collapsed;
+   }else{
+    root.Background=Brushes.Transparent;
+    root.ContextMenu=new ContextMenu();
+    root.ContextMenu.Items.Add(forget);
+    root.ContextMenuOpening+=(sender,e)=>{if(!forget.IsEnabled)e.Handled=true;};
+    var stripes=new DrawingBrush{TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,6,6),
+     Drawing=new GeometryDrawing(null,new Pen(BrushOf("bg"),3),Geometry.Parse("M0,6 L4,0"))};
+    stripes.Freeze();ceiling.Background=stripes;root.Children.Add(ceiling);
+   }
+   for(int i=0;i<3;i++){
+    var t=ticks[i]=new TextBlock{Margin=new Thickness(44,44,47,0),FontSize=12,
+     VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=(HorizontalAlignment)i};
+    t.SetResourceReference(TextBlock.ForegroundProperty,i==1?"accent":"sub");if(!compact)root.Children.Add(t);
+   }
+   bar.SizeChanged+=delegate{Paint();};
+   bar.PreviewMouseLeftButtonDown+=delegate{editingBar=true;};
+   bar.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent,new MouseButtonEventHandler(delegate{Finish();}),true);
+   bar.LostMouseCapture+=delegate{Finish();};
+   bar.ValueChanged+=delegate{
+    if(updating)return;
+    int min=General?Min:0,limit=General?MaxLevel:MixLimit(output);
+    double position=Math.Max(AppPosition(min),Math.Min(bar.Value,AppPosition(limit)));
+    if(position!=bar.Value){updating=true;bar.Value=position;updating=false;}
+    Paint();
+    if(!editingBar)CommitValue(false);
+   };
+   mute.Click+=delegate{if(General)ToggleMute();else CommitValue(true);};
+   forget.Click+=delegate{
+    if(scope!=MixScope||output!=ActiveKey||cfg.Paused)return;
+    PutLevel(scope,key,title,-1);Persist();RenderMix(lastSessions,false);PollMixer();
+   };
+  }
+  internal void UpdateGeneral(){
+   if(editingBar||updating)return;
+   updating=true;
+   try{
+    title=name.Text=T("Genel ses","General volume");
+    Txt("limitHint").Text=Master.Muted?T("Genel ses kapalı. Uygulama seviyeleri korunuyor.","Muted. App levels are preserved."):
+     T("Uygulama sınırı "+P(Level)+". Taralı alan genel ses düzeyini aşar.","App limit "+P(Level)+". The striped area exceeds general volume.");
+    output=ActiveKey;
+    var logo=(Control)icon.Child;
+    logo.Background=BrushOf(cfg.Paused?"sub":"accent");logo.Foreground=BrushOf("onAccent");
+    ticks[0].Text=P(0);ticks[1].Text=P(100);ticks[2].Text=P(1000);
+    AutomationProperties.SetName(bar,title);
+    bar.ToolTip=T("Genel ses ve uygulamaların üst sınırı","General volume and app volume ceiling");
+    bar.IsEnabled=CanAdjust&&Min<MaxLevel;
+    bar.Value=AppPosition(Level);Paint();
+   }finally{updating=false;}
+  }
+  void Finish(){if(editingBar){editingBar=false;CommitValue(false);}}
+  internal void Paint(){
+   int n=AppPercent(bar.Value);
+   if(!General&&!compact){
+    int limit=MixLimit(output);
+    double start=Math.Max(0,bar.ActualWidth-14)*AppPosition(limit)/200;
+    ceiling.Width=Math.Max(0,bar.ActualWidth-14-start-6);
+    ceiling.Margin=new Thickness(52+start,33,0,0);
+   }
+   bool silent=Master.Muted||muted;
+   amount.Text=P(muted&&!Master.Muted?0:n);
+   amount.Foreground=silent?BrushOf("sub"):new SolidColorBrush(ReadingColor(n));
+   bar.Opacity=silent?.4:1;
+   mute.Content=silent?"\uE74F":"\uE767";
+   mute.Background=BrushOf(silent?"tint":"chip");mute.Foreground=BrushOf(silent?"accent":"ink");
+   mute.IsEnabled=General?!cfg.Paused&&master>=0:!Master.Muted;
+   ToolTipService.SetShowOnDisabled(mute,true);
+   mute.ToolTip=General?MuteLabel():Master.Muted?T("Genel ses kapalı","General volume is muted"):
+    muted?T("Sesi aç","Unmute")+" · "+P(n):T("Sessize al","Mute");
+   AutomationProperties.SetName(mute,title+" · "+mute.ToolTip);
+   var fill=new LinearGradientBrush{MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(7,0),
+    EndPoint=new Point(7+Math.Max(1,bar.ActualWidth-14)*200/Math.Max(1,bar.Maximum),0)};
+   fill.GradientStops.Add(new GradientStop(ReadingColor(0),0));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(100),.5));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(250),.5));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(500),.75));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(1000),1));
+   fill.Freeze();bar.Foreground=fill;bar.Background=new SolidColorBrush(ReadingColor(n));
+  }
+  void CommitValue(bool toggle){
+   if(General){
+    if(output==ActiveKey)ApplyLevel(AppPercent(bar.Value),false);
+    UpdateGeneral();return;
+   }
+   if(updating||scope!=MixScope||output!=ActiveKey||cfg.Paused||toggle&&Master.Muted)return;
+   int limit=MixLimit(output);
+   int n=AppPercent(bar.Value);
+   var existing=cfg.AppLevels.Find(x=>x.Key==key&&x.Output==scope);
+   if(n>limit&&!toggle){
+    n=limit;
+    updating=true;bar.Value=AppPosition(n);updating=false;
+   }
+   if(cfg.Warn&&n>200&&(!toggle&&!muted||toggle&&muted)&&!mixWarnings.Contains(output+key)){
+    updating=true;
+    var reply=MessageBox.Show(compact?panel.MixerOwner:w,title+" · "+P(n)+"\n"+T("Yüksek sesle devam edilsin mi?",
+     "Continue at high volume?"),"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No);
+    updating=false;
+    if(reply!=MessageBoxResult.Yes){
+     if(compact)panel.RenderMixer(lastSessions,false);else RenderMix(lastSessions,false);
+     return;
+    }
+    mixWarnings.Add(output+key);
+   }
+   bool? state=existing==null?(bool?)null:existing.Muted;
+   if(toggle){muted=!muted;state=muted;}
+   else if(state.HasValue)state=muted;
+   int saved=toggle&&existing!=null&&existing.Level>limit?existing.Level:n;
+   PutLevel(scope,key,title,saved,state);forget.IsEnabled=true;
+   Paint();mixDirty=true;mixSave.Stop();mixSave.Start();PollMixer();
+  }
+  void Icon(string file){
+   if(icon.Child!=null&&(file==null||file==iconPath))return;
+   iconPath=file;
+   if(key=="system"){
+    var mark=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0 H8 V8 H0 Z M10,0 H18 V8 H10 Z M0,10 H8 V18 H0 Z M10,10 H18 V18 H10 Z"),
+     HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    mark.SetResourceReference(System.Windows.Shapes.Path.FillProperty,"sub");icon.Child=mark;return;
+   }
+   if(!String.IsNullOrEmpty(file)&&file.Length>2&&file[1]==':'){
+    try{
+     using(var ico=System.Drawing.Icon.ExtractAssociatedIcon(file)){
+      var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+      source.Freeze();icon.Child=new Image{Width=compact?18:22,Height=compact?18:22,Source=source};return;
+     }
+    }catch{}
+   }
+   icon.Child=new TextBlock{FontSize=16,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,
+    VerticalAlignment=VerticalAlignment.Center,Text=String.IsNullOrEmpty(title)?"♪":System.Globalization.StringInfo.GetNextTextElement(title).ToUpperInvariant()};
+  }
+  internal void Update(SoundSession s,AppLevel r){
+   if(updating||editingBar)return;
+   scope=MixScope;output=ActiveKey;
+   title=s==null?r.Name:s.Name;
+   string label=key=="system"?T("Sistem sesleri","System sounds"):title;
+   muted=s!=null?s.Muted:r.Muted==true;
+   string status=s!=null&&s.Failed?T("Sınırlı","Limited"):"";
+   name.Text=label+(status==""?"":"  ·  "+status);
+   name.ToolTip=name.Text;
+   string file=s!=null?s.Path:key.StartsWith("exe:",StringComparison.Ordinal)?key.Substring(4):null;
+   Icon(file);
+   forget.Header=T("Kayıtlı seviyeyi unut","Forget saved level");
+   forget.IsEnabled=r!=null;
+   AutomationProperties.SetName(forget,label+" · "+forget.Header);
+   AutomationProperties.SetName(bar,label);
+   if(bar.IsMouseCaptureWithin)return;
+   updating=true;
+   try{
+    ticks[0].Text=P(0);ticks[1].Text=P(100);ticks[2].Text=P(1000);
+    int cap=MixLimit(output);
+    if(compact)bar.Maximum=AppPosition(Math.Max(1,cap));
+    bar.IsEnabled=cap>0;
+    bar.ToolTip=T("Genel ses sınırı ","General volume limit ")+P(cap)+
+     (r!=null&&r.Level>cap?T("  ·  Kayıtlı ","  ·  Saved ")+P(r.Level):"");
+    bar.Value=AppPosition(Math.Min(cap,s==null?r.Level:s.Level));Paint();
+   }
+   finally{updating=false;}
+  }
+ }
+}

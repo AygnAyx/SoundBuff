@@ -1,0 +1,35 @@
+# SoundBuff
+
+<img src="SoundBuff-Logo.svg" width="88" alt="SoundBuff">
+
+SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygulama düzeylerini yönetir. Equalizer APO üzerinden ses yükseltme, ekolayzır ve ani ses koruması sunar. Ana pencere, yüzen denetim ve sistem tepsisi aynı ayarları kullanır.
+
+## Derleme
+
+64 bit Windows, .NET Framework 4.8 ve PowerShell kullanın. Proje klasöründe şu komutu çalıştırın.
+
+```powershell
+.\derle.ps1
+```
+
+Derleme, aynı klasörde SoundBuff.exe oluşturur. Ses yükseltme ve filtreler için [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) ilgili çıkış aygıtında etkin olmalıdır.
+
+## Testler
+
+```powershell
+Start-Process .\SoundBuff.exe -ArgumentList '--test' -Wait
+Get-Content .\result.txt
+python .\check_dynamics.py
+```
+
+İlk test geçici ayarlarla çalışır ve başarılı olduğunda result.txt dosyasına OK yazar. İkinci test 64 bit Python ile ses işlemcisini bellekte sınar.
+
+## Kaynaklar
+
+- Ses.cs, ui.xaml ve ShellUI.cs ana pencereyi ve sistem tepsisini yönetir.
+- Float.cs, float.xaml ve FloatMixer.cs yüzen denetimi oluşturur.
+- Mixer.cs ve SessionAudio.cs uygulama seslerini yönetir.
+- Dynamics.c ses işlemcisinin kaynağıdır. Derleme betiği SesArtiDynamics.dll dosyasını uygulamaya gömer. DLL dosyasını yeniden derlemek için Zig kurulu bir ortamda `.\derle.ps1 -RebuildDynamics` komutunu çalıştırın.
+- SoundBuff-Logo.svg vektör logodur. ses.ico Windows simgelerini içerir.
+
+Önceki sürümlerin ayarlarıyla uyumluluk için bazı iç dosya adlarında SesArti adı korunmuştur.
