@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -41,7 +41,8 @@ public class AppLevel {
 public class SoundSession {
  public string Output,Key,Name,Path,Instance;
  public int Level;
- public bool Playing,Muted,Failed;
+ public uint Pid;
+ public bool Copied,Pending,SourceSilent,Playing,Muted,Failed;
  internal float Raw;
  internal Action<float> Write;
  internal Action<bool> Silence;
@@ -54,6 +55,38 @@ public sealed class SessionAudio {
  static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder path,ref int size);
  [DllImport("kernel32.dll")]static extern IntPtr OpenProcess(int rights,bool inherit,uint pid);
  [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
+ // Process loopback includes descendants. Select each active tree only once.
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct ProcessEntry {
+  public uint Size,Usage,Id;
+  public UIntPtr Heap;
+  public uint Module,Threads,Parent;
+  public int Priority;
+  public uint Flags;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string File;
+ }
+ [DllImport("kernel32.dll")]static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint process);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool Process32First(IntPtr snapshot,ref ProcessEntry entry);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool Process32Next(IntPtr snapshot,ref ProcessEntry entry);
+ internal static HashSet<uint> AudioRoots(List<SoundSession> list){
+  var roots=new HashSet<uint>(list.ConvertAll(s=>s.Pid));
+  if(roots.Count<2)return roots;
+  var handle=CreateToolhelp32Snapshot(2,0);
+  if(handle==new IntPtr(-1))return roots;
+  var parents=new Dictionary<uint,uint>();
+  try{
+   var entry=new ProcessEntry{Size=(uint)Marshal.SizeOf(typeof(ProcessEntry))};
+   if(Process32First(handle,ref entry))do{parents[entry.Id]=entry.Parent;}while(Process32Next(handle,ref entry));
+  }finally{CloseHandle(handle);}
+  foreach(var item in list){
+   uint id=item.Pid;
+   for(int depth=0;depth<64&&parents.TryGetValue(id,out id)&&id!=0;depth++){
+    if(id==item.Pid)break;
+    if(roots.Contains(id)){roots.Remove(item.Pid);break;}
+   }
+  }
+  return roots;
+ }
  readonly Dictionary<string,string> titles=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  string Product(string path){
   string title;
@@ -70,9 +103,22 @@ public sealed class SessionAudio {
   }
   return titles[path]=title;
  }
+ static readonly uint ownPid=(uint)Process.GetCurrentProcess().Id;
+ internal static bool Matches(uint pid,string key){
+  if(pid==0||pid==ownPid)return false;
+  var item=new SoundSession();
+  IdentifyProcess(item,pid);
+  return !String.IsNullOrEmpty(item.Key)&&item.Key==key;
+ }
  void Identify(SoundSession item,SessionControl control){
   if(control.IsSystemSoundsSession()==0){item.Key="system";item.Name="Windows";return;}
   uint pid;control.GetProcessId(out pid);
+  if(pid==ownPid||pid==0)return;
+  IdentifyProcess(item,pid);
+  if(item.Key!=null)item.Name=Product(item.Path);
+ }
+ static void IdentifyProcess(SoundSession item,uint pid){
+  item.Pid=pid;
   IntPtr h=OpenProcess(0x1000,false,pid);
   if(h==IntPtr.Zero)return;
   try{
@@ -82,7 +128,6 @@ public sealed class SessionAudio {
    item.Key="exe:"+item.Path.ToLowerInvariant();
    uint length=512;var app=new StringBuilder((int)length);
    if(GetApplicationUserModelId(h,ref length,app)==0&&app.Length>0)item.Key="app:"+app.ToString().ToLowerInvariant();
-   item.Name=Product(item.Path);
   }finally{CloseHandle(h);}
  }
  sealed class State{

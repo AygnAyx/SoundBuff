@@ -279,11 +279,11 @@ partial class Ses{
   string player=@"exe:c:\program files\windows media player\wmplayer.exe";
   PutLevel("*",player,"Windows Media Player",50);
   PutLevel("*",edge,"Microsoft Edge",125);balance();Shot("apps");Shot("appsAt755");
-  Assert(UI<Grid>("historyHeading").IsVisible&&UI<StackPanel>("historyRows").Children.Count==2&&UI<StackPanel>("liveRows").Children.Count==3,"history follows active sessions");
-  Assert(appRows[edge].root.Parent==UI<StackPanel>("historyRows")&&appRows["system"].root.Parent==UI<StackPanel>("liveRows"),"system sounds above saved apps");
+  Assert(UI<Grid>("historyHeading").IsVisible&&UI<StackPanel>("historyRows").Children.Count==2&&sections[first].rows.Children.OfType<Grid>().Count()==3,"history follows active sessions");
+  Assert(appRows[edge].root.Parent==UI<StackPanel>("historyRows")&&appRows["system"].root.Parent==sections[first].rows,"system sounds above saved apps");
   var resumed=new SoundSession{Key=edge,Name="Microsoft Edge",Output=first,Playing=true,Raw=1,Instance="f",Write=n=>{}};
   lastSessions.Add(resumed);balance();
-  Assert(appRows.Count==5&&appRows[edge].root.Parent==UI<StackPanel>("liveRows")&&resumed.Level==125,"reopen from history");
+  Assert(appRows.Count==5&&appRows[edge].root.Parent==sections[first].rows&&resumed.Level==125,"reopen from history");
   lastSessions.Remove(resumed);
   for(int extra=0;extra<4;extra++)PutLevel("*","past"+extra,"Offline "+extra,75);
   balance();w.UpdateLayout();
@@ -335,6 +335,70 @@ partial class Ses{
   Assert(slider.IsVisible&&Level==100&&File.ReadAllText(ManagedFile)==baseline,"independent from master and APO");
   Assert(Btn("openGuard").IsVisible&&Btn("device").IsVisible,"general details restored");
  }
+ static void CheckRouting(){
+  var before=outputs;var saved=cfg;
+  var main=new Endpoint{Id=ActiveKey,Name="1 - VX279",Online=true};
+  var usb=new Endpoint{Id="{13372567-8387-4567-8967-102938475689}",Name="USB Kulaklık",Online=true};
+  var tv=new Endpoint{Id="{25673412-8999-4477-8abc-819273645987}",Name="Oturma Odası TV · HDMI",Online=true};
+  outputs=new System.Collections.Generic.List<Endpoint>{main,usb,tv};
+  cfg=new Preferences{SetupDone=true};
+  var web=new SoundSession{Pid=44,Key="web",Name="Google Chrome",Output=main.Id,Playing=true,Level=100,Path=@"C:\Program Files\Google\Chrome\Application\chrome.exe"};
+  var music=new SoundSession{Pid=55,Key="music",Name="VLC media player",Output=usb.Id,Playing=true,Level=85,Path=@"C:\Program Files\VideoLAN\VLC\vlc.exe"};
+  Action refresh=delegate{
+   lastSessions=new System.Collections.Generic.List<SoundSession>{web,music};
+   AppendCopies(lastSessions);RenderMix(lastSessions,false);w.UpdateLayout();
+  };
+  UI<ScrollViewer>("appScroll").ScrollToTop();
+  ShowApps(true);refresh();
+  Assert(sections.Count==3&&appRows.Count==2&&appRows[RowId(usb.Id,"music")].assign.IsVisible,"separate outputs");
+  var chrome=appRows["web"];
+  Assert(chrome.assign.IsVisible&&chrome.bar.ActualWidth>150,"assignment button");
+  sections[main.Id].header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));refresh();
+  Assert(!chrome.root.IsVisible&&sections[usb.Id].rows.IsVisible,"independent persistent fold");
+  Shot("routingFolded");
+  sections[main.Id].header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Action<Border,string> snapshot=(card,path)=>{
+   card.Measure(new Size(352,650));card.Arrange(new Rect(card.DesiredSize));card.UpdateLayout();
+   var bmp=new RenderTargetBitmap((int)card.ActualWidth,(int)Math.Ceiling(card.ActualHeight),96,96,PixelFormats.Pbgra32);
+   bmp.Render(card);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
+   using(var f=File.Create(path+".png"))encoder.Save(f);
+  };
+  var menu=BuildRoutePicker("web",web.Name,main.Id,delegate{});
+  var stack=(StackPanel)menu.Child;
+  var choices=(StackPanel)((ScrollViewer)stack.Children[2]).Content;
+  Assert(choices.Children.Count==3,"three choices");
+  var secondary=(Grid)choices.Children[1];
+  var extra=(Button)secondary.Children[2];
+  snapshot(menu,"assignStart");
+  extra.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));ReadSettings();refresh();
+  string slot=RowId(usb.Id,web.Key);
+  Assert(appRows.ContainsKey(slot)&&lastSessions.Single(s=>s.Copied).Output==usb.Id,"copy saved on second device");
+  appRows[slot].bar.Value=AppPosition(65);SaveMix();refresh();
+  Assert(appRows[slot].Reading==P(65)&&chrome.Reading==P(100),"independent copy level");
+  appRows[slot].mute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));refresh();
+  Assert(lastSessions.Single(s=>s.Copied).Muted&&!web.Muted,"isolated mute");
+  appRows[slot].mute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));SaveMix();refresh();
+  routeNotice=null;noticeUntil=DateTime.MinValue;generalRow.UpdateGeneral();
+  Shot("routing");
+  snapshot(BuildRoutePicker("web",web.Name,usb.Id,delegate{}),"assign");
+  Assign("web",web.Name,main.Id,tv.Id,true);refresh();
+  Assert(lastSessions.Count(s=>s.Copied)==2,"multiple copies");
+  web.Muted=true;refresh();
+  Assert(lastSessions.Where(s=>s.Copied).All(s=>s.SourceSilent),"source mute silences all copies");
+  web.Muted=false;refresh();
+  usb.Online=false;refresh();
+  Assert(!sections.ContainsKey(usb.Id)&&lastSessions.Single(s=>s.Copied).Output==tv.Id,"disconnect isolates one copy");
+  usb.Online=true;refresh();
+  Assert(lastSessions.Count(s=>s.Copied)==2,"reconnect restores");
+  Assign("web",web.Name,main.Id,usb.Id,true);refresh();
+  Assert(lastSessions.Single(s=>s.Copied).Output==tv.Id,"remove only one");
+  web.Output=tv.Id;refresh();
+  Assert(!lastSessions.Any(s=>s.Copied),"never copy to actual device");
+  Assign("web",web.Name,tv.Id,main.Id,false);refresh();
+  Assert(cfg.AppRoutes.Count==0&&appRows.ContainsKey(RowId(tv.Id,"web")),"follow observed output until Windows moves session");
+  lastSessions.Clear();outputs=before;cfg=saved;Persist();noticeUntil=DateTime.MinValue;routeNotice=null;
+  ShowApps(false);
+ }
  static void CheckGuard(){
   var toggle=UI<CheckBox>("guardOn");
   string baseline=File.ReadAllText(ManagedFile);
@@ -346,7 +410,7 @@ partial class Ses{
   Assert(UI<ScrollViewer>("home").IsVisible,"switch stays on home");
   Assert(ActiveProfile.Guard&&toggle.IsChecked==true&&Txt("homeGuardProfile").Text==GuardName(0),"home switch enables settings");
   ApplyLevel(100,false);Shot("guardHome");CheckWindowFit();
-  CheckApps();
+  CheckApps();CheckRouting();
   shortcut.IsChecked=false;shortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(!ActiveProfile.Guard&&toggle.IsChecked==false,"home switch disables settings");
   ApplyLevel(967,false);

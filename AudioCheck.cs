@@ -47,6 +47,11 @@ public class Master{
  public static string Id;
  public static int Read(){return Access(-1,null);}
  public static int Inspect(string output){return Access(-1,null,null,output);}
+ internal static bool OutputMuted(string output){
+  return WithEndpoint(null,output,delegate(EndpointVolume ep,string id){
+   bool muted;ep.GetMute(out muted);return muted;
+  });
+ }
  public static int Access(int target,string expected,bool? mute=null,string output=null){
   return WithEndpoint(expected,output,delegate(EndpointVolume ep,string id){
    Guid ctx=Guid.Empty;

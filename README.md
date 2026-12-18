@@ -4,6 +4,15 @@
 
 SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygulama düzeylerini yönetir. Equalizer APO üzerinden ses yükseltme, ekolayzır ve ani ses koruması sunar. Ana pencere, yüzen denetim ve sistem tepsisi aynı ayarları kullanır.
 
+## Uygulama çıkışları
+
+**Uygulamalar** sekmesinde bağlı çıkışların başlığına tıklayarak o aygıtın listesini açıp kapatın. Uygulama önce bir ses oturumu başlatmalıdır. Sistem sesleri ayrı uygulamalar gibi taşınamaz.
+
+- **Taşı** seçilen uygulamanın Windows çıkışını değiştirir ve ek kopyalarını kapatır. Uygulama önceki çıkışta kalırsa oynatmayı veya uygulamayı yeniden başlatın. Kendi ses aygıtını doğrudan seçen uygulamalar Windows tercihini yok sayabilir.
+- **Kopyala** mevcut çıkışı korur. Her ek çıkış için tekrarlayın. SoundBuff çalışırken, seçilen işlemin sesini ve alt işlemlerini WASAPI üzerinden diğer aygıtlara iletir. Kaynak sessize alındığında kopyalar da susar. Bir kopyayı tek başına kısabilir veya **Kaldır** ile durdurabilirsiniz.
+- **Sistem varsayılanına dön** uygulamanın çıkış atamasını ve kopyalarını kaldırır. Alttaki ortak ses seviyesi kutusu yalnızca seviyeleri paylaşır.
+- Kopyalama için Windows 20348 veya daha yeni bir sürüm gerekir. Aygıtların gecikmeleri farklı olabilir. Korumalı veya özel moddaki akışların kopyalanması garanti edilmez.
+
 ## Derleme
 
 64 bit Windows, .NET Framework 4.8 ve PowerShell kullanın. Proje klasöründe şu komutu çalıştırın.
