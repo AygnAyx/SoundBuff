@@ -337,8 +337,8 @@ partial class Ses{
  }
  static void CheckRouting(){
   var before=outputs;var saved=cfg;
-  var main=new Endpoint{Id=ActiveKey,Name="1 - VX279",Online=true};
-  var usb=new Endpoint{Id="{13372567-8387-4567-8967-102938475689}",Name="USB Kulaklık",Online=true};
+  var main=new Endpoint{Id=ActiveKey,Name="1 - VX279",Online=true,Attached=true};
+  var usb=new Endpoint{Id="{13372567-8387-4567-8967-102938475689}",Name="USB Kulaklık",Online=true,Attached=true};
   var tv=new Endpoint{Id="{25673412-8999-4477-8abc-819273645987}",Name="Oturma Odası TV · HDMI",Online=true};
   outputs=new System.Collections.Generic.List<Endpoint>{main,usb,tv};
   cfg=new Preferences{SetupDone=true};
@@ -383,6 +383,40 @@ partial class Ses{
   snapshot(BuildRoutePicker("web",web.Name,usb.Id,delegate{}),"assign");
   Assign("web",web.Name,main.Id,tv.Id,true);refresh();
   Assert(lastSessions.Count(s=>s.Copied)==2,"multiple copies");
+  // Home lists the default first, then currently playing outputs, then history.
+  var idle=new Endpoint{Id="{88686362-a078-4bd2-b23d-358d017e768c}",Name="Realtek Digital Output",Online=true};
+  outputs.Insert(1,idle);
+  var levels=new System.Collections.Generic.Dictionary<string,int>{{main.Id,100},{usb.Id,70},{tv.Id,55},{idle.Id,90}};
+  ShowApps(false);
+  UpdatePlayingOutputs(lastSessions,levels);
+  var homeRows=UI<StackPanel>("outputs");
+  var badge=UI<Border>("playingBadge");
+  Assert(liveOutputLevels.Count==3&&Txt("playingCount").Text=="3 aktif"&&badge.IsVisible,"one indicator per playing output");
+  Assert(homeRows.Children.OfType<Grid>().Take(3).Select(x=>(string)x.Tag).SequenceEqual(new[]{main.Id,usb.Id,tv.Id}),"playing rows ahead of idle");
+  Assert(volumeLabels[usb.Id].Text==P(70)&&volumeLabels[tv.Id].Text==P(55),"use endpoint levels on active outputs");
+  Shot("activeOutputs");
+  cfg.Light=true;cfg.English=true;Theme();Labels();Refresh(true);RenderHomeOutputs();w.UpdateLayout();Shot("activeOutputsEn");
+  Assert(Txt("playingCount").Text=="3 active"&&Txt("outputHeading").ActualWidth>=85,"English active heading fits");
+  cfg.Light=false;cfg.English=false;Theme();Labels();Refresh(true);RenderHomeOutputs();
+  Assert(UI<ScrollViewer>("outputScroll").ActualHeight==150,"three rows fit");
+  var mirror=lastSessions.Single(s=>s.Copied&&s.Output==tv.Id);
+  mirror.Pending=true;UpdatePlayingOutputs(lastSessions,levels);
+  Assert(!liveOutputLevels.ContainsKey(tv.Id)&&liveOutputLevels.Count==2,"pending bridge excluded");
+  mirror.Pending=false;mirror.Failed=true;UpdatePlayingOutputs(lastSessions,levels);
+  Assert(!liveOutputLevels.ContainsKey(tv.Id),"failed bridge excluded");
+  mirror.Failed=false;mirror.SourceSilent=true;UpdatePlayingOutputs(lastSessions,levels);
+  Assert(quietStreams.Contains(tv.Id)&&Txt("playingCount").Text=="2 aktif  ·  1 sessiz","silent source identified");
+  mirror.SourceSilent=false;web.Playing=false;refresh();UpdatePlayingOutputs(lastSessions,levels);
+  Assert(liveOutputLevels.Count==1&&liveOutputLevels.ContainsKey(usb.Id)&&(string)((Grid)homeRows.Children[0]).Tag==main.Id,"idle default still first");
+  levels[usb.Id]=38;UpdatePlayingOutputs(lastSessions,levels);
+  Assert(volumeLabels[usb.Id].Text==P(38),"live volume updated");
+  silentOutputs.Add(usb.Id);UpdatePlayingOutputs(lastSessions,levels);
+  Assert(quietStreams.Contains(usb.Id)&&volumeLabels[usb.Id].Text=="Sessiz","muted device still in use");
+  web.Playing=true;refresh();UpdatePlayingOutputs(lastSessions,levels);Shot("mutedStreams");
+  Assert(Txt("playingCount").Text=="2 aktif  ·  1 sessiz","muted row displayed separately");
+  UpdatePlayingOutputs(new SoundSession[0],levels);
+  Assert(!badge.IsVisible&&liveOutputLevels.Count==0,"no streams hides badge");
+  silentOutputs.Remove(usb.Id);outputs.Remove(idle);ShowApps(true);refresh();
   web.Muted=true;refresh();
   Assert(lastSessions.Where(s=>s.Copied).All(s=>s.SourceSilent),"source mute silences all copies");
   web.Muted=false;refresh();
@@ -397,6 +431,7 @@ partial class Ses{
   Assign("web",web.Name,tv.Id,main.Id,false);refresh();
   Assert(cfg.AppRoutes.Count==0&&appRows.ContainsKey(RowId(tv.Id,"web")),"follow observed output until Windows moves session");
   lastSessions.Clear();outputs=before;cfg=saved;Persist();noticeUntil=DateTime.MinValue;routeNotice=null;
+  RenderHomeOutputs();
   ShowApps(false);
  }
  static void CheckGuard(){
@@ -780,7 +815,7 @@ partial class Ses{
   w.Hide();panel.Check();
   cfg.English=true;cfg.Light=true;Persist();cfg=new Preferences();ReadSettings();
   Assert(cfg.English&&cfg.Light&&cfg.X==125&&cfg.Hide==0,"prefs");
-  Theme();Labels();Refresh(true);RenderDevices();Open();Shot("light");cfg.Warn=false;ApplyLevel(950,false);Shot("lightBoost");Page(true);Shot("settingsEn");
+  Theme();Labels();Refresh(true);RenderDevices();Open();w.UpdateLayout();Shot("light");cfg.Warn=false;ApplyLevel(950,false);Shot("lightBoost");Page(true);Shot("settingsEn");
   SoundPage(null);Shot("soundEn");section=Section.Floating;Rows();Shot("floatingEn");Assert(!UI<Border>("balancePanel").IsVisible,"balance hidden on floating settings");CheckFloatChoices("actionsEn");section=Section.App;
   cfg=new Preferences();Theme();Labels();Refresh(true);Rows();Shot("settings");CheckAppOptions();Assert(!UI<Border>("balancePanel").IsVisible,"settings separated");SoundPage(null);CheckBalance();section=Section.Floating;Rows();Shot("floating");
   Assert(UI<Border>("floatPreview").Child!=null,"shortcut preview");

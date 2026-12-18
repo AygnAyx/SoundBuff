@@ -73,7 +73,7 @@ partial class Ses {
   UI<Grid>("appVolume").Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
   MixerLabels();
   if(enabled){generalRow.UpdateGeneral();RenderMix(lastSessions,false);PollMixer();}
-  else SaveMix();
+  else{SaveMix();PollMixer();}
  }
  static void MixerState(){
   bool changed=mixerOutput!=ActiveKey||mixerPaused!=cfg.Paused;
@@ -139,16 +139,27 @@ partial class Ses {
   var rules=cfg.AppLevels.Where(x=>cfg.ShareApps==(x.Output=="*")).ToList();
   bool showing=appsTab&&w.IsVisible&&UI<Grid>("appVolume").IsVisible&&w.WindowState!=WindowState.Minimized;
   bool floating=panel!=null&&panel.MixerOpen;
+  bool home=!appsTab&&w.IsVisible&&w.WindowState!=WindowState.Minimized&&UI<ScrollViewer>("outputScroll").IsVisible;
   bool copying=cfg.AppRoutes.Count!=0;
   if(cfg.Paused||!copying)StopCopies();
-  if(cfg.Paused||!floating&&!showing&&!copying&&rules.Count==0){mixer.Reset();return;}
+  if(cfg.Paused){
+   mixer.Reset();
+   if(!home)return;
+   rules.Clear();copying=false;
+  }
+  if(!home&&!floating&&!showing&&!copying&&rules.Count==0){mixer.Reset();return;}
   string output=ActiveKey;
-  var ids=inventory.Where(x=>x.Online&&(showing||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
+  var ids=inventory.Where(x=>x.Online&&(home||showing||copying||cfg.ShareApps||rules.Any(r=>r.Output==x.Id))).Select(x=>x.Id)
    .Concat(new[]{output}).Where(id=>!String.IsNullOrEmpty(id)).Distinct().ToArray();
   mixRunning=true;
   try{
    var errors=new List<string>();
-   var readings=mixer.Read(ids,rules,cfg.ShareApps,errors,id=>id==output&&requested>=0?requested:MixLimit(id),
+   var limits=new Dictionary<string,int>();
+   var readings=mixer.Read(ids,rules,cfg.ShareApps,errors,id=>{
+    int limit=id==output&&requested>=0?requested:MixLimit(id);
+    limits[id]=limit;
+    return limit;
+   },
     requested>Level?output:null,Level);
    if(requested>=0)return;
    mixErrors=new HashSet<string>(errors);
@@ -159,6 +170,7 @@ partial class Ses {
    }
    if(copying)AppendCopies(readings);
    lastSessions=readings;
+   if(home||showing)UpdatePlayingOutputs(readings,limits);
    if(showing&&requested<0)RenderMix(lastSessions,errors.Contains(output));
    if(floating&&requested<0)panel.RenderMixer(lastSessions,errors.Contains(output));
   }finally{mixRunning=false;}

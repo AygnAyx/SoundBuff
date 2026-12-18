@@ -249,7 +249,12 @@
   <CheckBox Name="homeGuardOn" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
  </Grid>
  <Grid Height="32" Margin="1,7,1,7">
-  <TextBlock Name="outputHeading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+   <TextBlock Name="outputHeading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   <Border Name="playingBadge" Margin="10,0,0,0" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Background="{DynamicResource tint}" Visibility="Collapsed">
+    <TextBlock Name="playingCount" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource accent}"/>
+   </Border>
+  </StackPanel>
   <Button Name="device" Width="86" HorizontalAlignment="Right" Height="32" Background="Transparent" Foreground="{DynamicResource accent}" Padding="6,0" FontSize="13"/>
  </Grid>
  <Border CornerRadius="16" Padding="6,5" Background="{DynamicResource card}">

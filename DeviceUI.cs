@@ -52,7 +52,9 @@ partial class Ses{
   foreach(var entry in volumeLabels){
    bool active=entry.Key==ActiveKey;
    var text=entry.Value;
-   text.Text=OutputLevel(entry.Key);
+   int live=0;
+   bool playing=!active&&liveOutputLevels.TryGetValue(entry.Key,out live)&&outputs.Any(o=>o.Id==entry.Key&&o.Online);
+   text.Text=playing?(OutputSilent(entry.Key)?T("Sessiz","Muted"):P(live)):OutputLevel(entry.Key);
    if(!Master.Muted&&!cfg.Paused&&active&&cfg.HoldLevel&&For(entry.Key).LastLevel>=0&&For(entry.Key).LastLevel!=Level)
     text.Text=SavedText(entry.Key)+" → "+P(Level);
    text.ToolTip=T("Son aygıt seviyesi  ","Last device volume  ")+SavedText(entry.Key);
@@ -226,16 +228,46 @@ partial class Ses{
   if(!e.Attached)return T("Yalnızca Windows sesi","Windows only");
   return T("Yükseltme kurulu","Boost installed");
  }
- static void RenderDevices(){
-  var home=UI<StackPanel>("outputs");var list=UI<StackPanel>("setupList");
-  home.Children.Clear();list.Children.Clear();volumeLabels.Clear();
-  foreach(var e in outputs){
-   if(e.Online||cfg.History)home.Children.Add(DeviceRow(e,false));
-   if((e.Online||e.Attached)&&(stage==0||requestedOutputs.Contains(e.Id)))list.Children.Add(DeviceRow(e,true));
-  }
+ // Active Windows sessions and running copies count once per physical output.
+ // The Windows default remains a separate selection even when it is idle.
+ static readonly HashSet<string> quietStreams=new HashSet<string>();
+ static readonly Dictionary<string,int> liveOutputLevels=new Dictionary<string,int>();
+ static void UpdatePlayingOutputs(IEnumerable<SoundSession> sessions,Dictionary<string,int> limits){
+  var playing=sessions.Where(s=>s.Playing&&!s.Pending&&!(s.Copied&&s.Failed))
+   .ToLookup(s=>s.Output);
+  var next=outputs.Where(e=>e.Online&&playing.Contains(e.Id)&&limits.ContainsKey(e.Id))
+   .ToDictionary(e=>e.Id,e=>limits[e.Id]);
+  var quiet=next.Keys.Where(id=>OutputSilent(id)||playing[id].All(s=>s.Muted||s.SourceSilent||s.Level==0)).ToList();
+  bool changed=!quietStreams.SetEquals(quiet)||next.Count!=liveOutputLevels.Count||next.Keys.Any(id=>!liveOutputLevels.ContainsKey(id));
+  if(!changed&&next.All(kv=>liveOutputLevels[kv.Key]==kv.Value))return;
+  quietStreams.Clear();quietStreams.UnionWith(quiet);
+  liveOutputLevels.Clear();
+  foreach(var kv in next)liveOutputLevels.Add(kv.Key,kv.Value);
+  if(changed)RenderHomeOutputs();
+  else UpdateVolumeLabels();
+ }
+ static void RenderHomeOutputs(){
+  var home=UI<StackPanel>("outputs");
+  home.Children.Clear();volumeLabels.Clear();
+  int count=outputs.Count(e=>e.Online&&liveOutputLevels.ContainsKey(e.Id));
+  UI<Border>("playingBadge").Visibility=count>0?Visibility.Visible:Visibility.Collapsed;
+  int muted=outputs.Count(e=>e.Online&&quietStreams.Contains(e.Id));
+  Txt("playingCount").Text=(count-muted)+T(" aktif"," active")+(muted==0?"":"  ·  "+muted+T(" sessiz"," muted"));
+  // Sort this view only. Keep history and device switch priorities intact.
+  foreach(var e in outputs.Where(x=>x.Online||cfg.History).OrderByDescending(x=>x.Id==ActiveKey)
+   .ThenByDescending(x=>x.Online&&liveOutputLevels.ContainsKey(x.Id)))
+   home.Children.Add(DeviceRow(e,false));
   if(home.Children.Count==0)home.Children.Add(new TextBlock{Text=T("Bağlı çıkış bulunamadı.","No connected output."),Margin=new Thickness(10)});
+  UpdateVolumeLabels();
+ }
+ static void RenderDevices(){
+  RenderHomeOutputs();
+  var list=UI<StackPanel>("setupList");
+  list.Children.Clear();
+  foreach(var e in outputs)
+   if((e.Online||e.Attached)&&(stage==0||requestedOutputs.Contains(e.Id)))list.Children.Add(DeviceRow(e,true));
   if(list.Children.Count==0)list.Children.Add(new TextBlock{Text=T("Bağlı çıkış bulunamadı.","No connected outputs."),Margin=new Thickness(8)});
-  UpdateVolumeLabels();WizardLabels();
+  WizardLabels();
  }
  static string OutputGlyph(Endpoint e){
   string d=(e.Name+" "+e.Driver).ToLowerInvariant();
@@ -245,14 +277,23 @@ partial class Ses{
  }
  static FrameworkElement DeviceRow(Endpoint e,bool setup){
   bool active=e.Id==ActiveKey;
-  Grid row=new Grid{Height=50};
-  TextBlock icon=new TextBlock{Text=OutputGlyph(e),FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=16,Foreground=BrushOf(active?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
+  bool playing=!setup&&e.Online&&liveOutputLevels.ContainsKey(e.Id);
+  bool quiet=playing&&quietStreams.Contains(e.Id);
+  bool highlighted=active||playing&&!quiet;
+  Grid row=new Grid{Height=50,Tag=e.Id};
+  TextBlock icon=new TextBlock{Text=OutputGlyph(e),FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=16,Foreground=BrushOf(highlighted?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
   StackPanel desc=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(30,0,0,0)};
   string name=e.Name;
   if(outputs.Count(x=>x.Name==name)>1)name+=" · "+e.Driver;
   var title=new TextBlock{Text=name,TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold,FontSize=13};
   var clip=new Grid{ClipToBounds=true};clip.Children.Add(title);desc.Children.Add(clip);
   string detail=(active?T("Seçili  ·  ","Selected  ·  "):"")+State(e);
+  if(!setup){
+   if(quiet)detail=(active?DefaultName:T("Kullanımda","In use"))+"  ·  "+
+    (OutputSilent(e.Id)?State(e):T("Sessiz","Muted"));
+   else if(active)detail=DefaultName+"  ·  "+(playing?T("Aktif","Active"):State(e));
+   else if(playing)detail=T("Aktif  ·  ","Active  ·  ")+State(e);
+  }
   if(setup&&stage==2)detail=State(e);
   if(setup&&stage==0&&e.Online){
    desc.Margin=new Thickness(30,0,60,0);
@@ -264,18 +305,30 @@ partial class Ses{
    };
    row.Children.Add(mark);Panel.SetZIndex(mark,1);
   }
-  desc.Children.Add(new TextBlock{Text=detail,FontWeight=FontWeights.Normal,FontSize=12,Foreground=BrushOf(active?"accent":"sub"),TextTrimming=TextTrimming.CharacterEllipsis});
+  var line=new DockPanel();
+  if(quiet){
+   var mute=Glyph("\uE74F");
+   mute.FontSize=13;mute.Margin=new Thickness(0,0,5,0);mute.Foreground=BrushOf("sub");
+   line.Children.Add(mute);
+  }else if(playing){
+   line.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,4 V8 M4,2 V10 M7,0 V12 M10,3 V9 M13,5 V7"),
+    Width=15,Height=13,Margin=new Thickness(0,0,5,0),Stroke=BrushOf("accent"),StrokeThickness=1.7,
+    StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,VerticalAlignment=VerticalAlignment.Center});
+  }
+  line.Children.Add(new TextBlock{Text=detail,FontWeight=FontWeights.Normal,FontSize=12,Foreground=BrushOf(highlighted?"accent":"sub"),TextTrimming=TextTrimming.CharacterEllipsis});
+  desc.Children.Add(line);
   var content=new Grid();content.Children.Add(icon);content.Children.Add(desc);
   if(!setup){
    bool two=active&&cfg.HoldLevel;
    desc.Margin=new Thickness(30,0,two?105:56,0);
-   var volume=new TextBlock{FontSize=two?12:13,FontWeight=FontWeights.SemiBold,Foreground=BrushOf(active?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
+   var volume=new TextBlock{FontSize=two?12:13,FontWeight=FontWeights.SemiBold,Foreground=BrushOf(highlighted?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
    volumeLabels[e.Id]=volume;content.Children.Add(volume);
   }
   bool install=!setup&&e.Online&&(!e.Attached||e.Disabled);
   var face=new Button{Content=content,HorizontalContentAlignment=HorizontalAlignment.Stretch,Background=BrushOf(active?"tint":"card"),Margin=new Thickness(0,1,setup?0:54,1),Padding=new Thickness(6,1,9,1),ToolTip=e.Name+" · "+e.Driver};
   Marquee(face,clip,title);
-  AutomationProperties.SetName(face,name+" "+detail);
+  if(playing)face.ToolTip=name+" · "+detail+(active?" · "+State(e):"");
+  AutomationProperties.SetName(face,name+" "+detail+(quiet&&OutputSilent(e.Id)?T(" · Sessiz"," · Muted"):""));
   face.Focusable=!setup&&e.Online;
   if(!face.Focusable)face.Cursor=System.Windows.Input.Cursors.Arrow;
   face.Click+=delegate{if(!face.Focusable)return;if(active)DeviceSettings(e.Id);else SwitchOutput(e);};
