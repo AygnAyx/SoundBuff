@@ -22,7 +22,7 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Columns=15,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
+  const int Columns=12,Steps=12,ExtraSteps=3,WindowMs=1000,SampleMs=32;
   const double RiseMs=100,FallMs=240;
   readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
   readonly double[] peaks=new double[Columns];
@@ -94,7 +94,7 @@ partial class Ses {
    timer.Interval=TimeSpan.FromSeconds(2);
   }
   internal void Sample(float value,long nowMs){
-   // Each stationary column holds one 1/15-second slice. Update it as soon
+   // Each stationary column holds one slice of the window. Update it as soon
    // as a peak arrives, without scrolling or reordering the other columns.
    long bucket=nowMs*Columns/WindowMs;
    int slot=(int)(bucket%Columns);
