@@ -749,7 +749,7 @@ partial class Ses{
   ShowApps(false);
  }
  static void CheckLevelMeter(){
-  Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==96,"meter behind controls");
+  Assert(meter.IsVisible&&!meter.IsHitTestVisible&&meter.ActualHeight==128,"96 normal pixels plus 32 for peaks");
   foreach(var display in new[]{meter,micMeter}){
    display.SetLevel(100);
    display.Sample((float)Math.Pow(10,(6.45/15-1)*48/20));

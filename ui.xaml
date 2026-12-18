@@ -160,7 +160,7 @@
  <StackPanel Name="mainVolume">
   <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,14">
    <Grid>
-   <Grid Name="meterHost" IsHitTestVisible="False" ClipToBounds="True" Height="96" Margin="0,34,0,0" VerticalAlignment="Top">
+   <Grid Name="meterHost" IsHitTestVisible="False" ClipToBounds="True" Height="128" Margin="0,2,0,0" VerticalAlignment="Top">
     <Grid.OpacityMask>
      <RadialGradientBrush Center=".5,.85" GradientOrigin=".5,.85" RadiusX=".38" RadiusY=".26">
       <GradientStop Color="#55FFFFFF" Offset="0"/>
@@ -222,7 +222,7 @@
       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12"/>
      </Grid>
     </Button>
-    <Grid Height="78" Margin="0,4,0,0">
+    <Grid Height="104" Margin="0,4,0,0">
      <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
      <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
       <Button Name="micMinus" Width="44" Height="44" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
