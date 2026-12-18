@@ -22,11 +22,18 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Steps=12,ExtraSteps=3,SampleMs=32;
+  const int Steps=12,ExtraSteps=3,SampleMs=32,FadeMs=500;
   // One live endpoint peak. The side columns only shape the graphic.
   static readonly double[] shape={.34,.56,.84,.68,.5,1,1,.5,.68,.84,.56,.34};
   static readonly int Columns=shape.Length;
   readonly int[] heights=new int[Columns];
+  struct Trail {
+   internal long Until;
+   internal int Tone;
+  }
+  readonly Trail[,] trails=new Trail[Columns,Steps+ExtraSteps];
+  readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+  long frameMs,fadeUntil;
   readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
   IAudioMeterInformation reader;
   string endpoint;
@@ -89,19 +96,31 @@ partial class Ses {
    Reset();
    timer.Interval=TimeSpan.FromSeconds(2);
   }
-  internal void Sample(float value){
+  internal void Sample(float value){Sample(value,clock.ElapsedMilliseconds);}
+  internal void Sample(float value,long nowMs){
    // Map only the latest reading (-48..0 dBFS) to the display.
    double next=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
-   if(next==level)return;
+   frameMs=nowMs;
+   bool fading=fadeUntil!=0;
+   if(nowMs>=fadeUntil)fadeUntil=0;
+   if(next==level&&!fading)return;
    level=next;
-   if(UpdateHeights())InvalidateVisual();
+   if(UpdateHeights()||fading)InvalidateVisual();
   }
+  static int Tone(int h){return !cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4;}
   bool UpdateHeights(){
    double peak=level*(Steps+boost*ExtraSteps);
    bool changed=false;
    for(int col=0;col<Columns;col++){
     int h=(int)Math.Round(peak*shape[col]);
     if(h==heights[col])continue;
+    // Preserve only the color of newly exposed blocks. Earlier drops keep
+    // their own expiry so a quiet signal cannot extend a high peak.
+    if(h<heights[col]){
+     fadeUntil=frameMs+FadeMs;
+     var trail=new Trail{Until=fadeUntil,Tone=Tone(heights[col])};
+     for(int j=h;j<heights[col];j++)trails[col,j]=trail;
+    }
     heights[col]=h;
     changed=true;
    }
@@ -110,6 +129,8 @@ partial class Ses {
   void Reset(){
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
    level=0;
+   fadeUntil=0;
+   Array.Clear(trails,0,trails.Length);
    Array.Clear(heights,0,Columns);InvalidateVisual();
   }
   internal void Stop(){
@@ -152,7 +173,7 @@ partial class Ses {
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
     int h=heights[col];
-    var brush=tones[!cfg.MeterGradient||h<=4?0:h<=6?1:h<=8?2:h<=10?3:4];
+    var brush=tones[Tone(h)];
     double side=Math.Abs(col-(Columns-1)*.5)/((Columns-1)*.5);
     double x=Math.Round(col*width),blockWidth=Math.Round((col+1)*width)-x-4;
     // Lower contrast under the percentage and the Windows / gain readout.
@@ -160,6 +181,15 @@ partial class Ses {
     DrawBlocks(dc,x,blockWidth,step,0,h,brush,opacity);
     // The three upper rows stay completely transparent when unused.
     DrawBlocks(dc,x,blockWidth,step,h,Steps,empty,.08+.08*side);
+    if(fadeUntil<=frameMs)continue;
+    for(int j=h;j<Steps+ExtraSteps;){
+     var trail=trails[col,j];
+     if(trail.Until<=frameMs){j++;continue;}
+     int start=j++;
+     while(j<Steps+ExtraSteps&&trails[col,j].Until==trail.Until&&trails[col,j].Tone==trail.Tone)j++;
+     double remaining=(trail.Until-frameMs)/(double)FadeMs;
+     DrawBlocks(dc,x,blockWidth,step,start,j,tones[trail.Tone],opacity*.60*remaining);
+    }
    }
   }
  }
