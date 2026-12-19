@@ -643,8 +643,8 @@
  </Border>
  <Border Name="updatesPanel" Visibility="Collapsed" Style="{StaticResource settingsCard}">
   <Grid Height="32">
-   <TextBlock Name="updatesTitle" FontSize="13" Margin="0,0,121,0" FontWeight="Medium" VerticalAlignment="Center"/>
-   <Button Name="checkUpdates" Width="120" HorizontalAlignment="Right" Height="32" Padding="4,0" IsEnabled="False" Foreground="{DynamicResource sub}"/>
+   <TextBlock Name="updatesTitle" FontSize="13" Margin="0,0,128,0" TextTrimming="CharacterEllipsis" FontWeight="Medium" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+   <Button Name="checkUpdates" Width="120" HorizontalAlignment="Right" Height="32" Padding="4,0" Background="{DynamicResource tint}" Foreground="{DynamicResource accent}"/>
   </Grid>
  </Border>
  <TextBlock Name="info" LineHeight="18" Margin="5,8,5,0" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap"/>

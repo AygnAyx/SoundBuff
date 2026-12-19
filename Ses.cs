@@ -403,6 +403,7 @@ partial class Ses {
   UI<CheckBox>("shareProfile").Click+=delegate{ChangeSharing(UI<CheckBox>("shareProfile").IsChecked==true);};
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
+  Btn("checkUpdates").Click+=async delegate{await CheckUpdates();};
   Btn("back").Click+=delegate{Page(false);};
   Btn("recordingTab").Click+=delegate{section=Section.Recording;Page(true);};
   Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;foregroundKeys=false;Page(true);};

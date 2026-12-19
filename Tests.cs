@@ -235,8 +235,8 @@ partial class Ses{
  sealed class ReleaseResponse:HttpMessageHandler {
   protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token){
    Assert(request.Method==HttpMethod.Get&&request.Headers.UserAgent.ToString().StartsWith("SoundBuff/"),"request headers");
-   Assert(request.RequestUri.AbsoluteUri=="https://api.github.com/repos/example/SoundBuff/releases/latest","latest release URL");
-   return Task.FromResult(new HttpResponseMessage{Content=new StringContent("{\"tag_name\":\"v1.1.0\",\"url\":\"https://example.org\"}")});
+   Assert(request.RequestUri.AbsoluteUri=="https://api.github.com/repos/AygnAyx/SoundBuff-Releases/releases/latest","latest release URL");
+   return Task.FromResult(new HttpResponseMessage{Content=new StringContent("{\"tag_name\":\"v99.0.0\",\"url\":\"https://example.org\"}")});
   }
  }
  static void CheckAppOptions(){
@@ -307,9 +307,27 @@ partial class Ses{
   startWithWindows.IsChecked=false;
   startWithWindows.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(!File.Exists(StartupLink),"startup link removed");
-  Assert(!Btn("checkUpdates").IsEnabled&&w.FindName("updateAddress")==null&&UI<Border>("updatesPanel").ActualHeight<50,"single inactive update row");
+  Assert(Btn("checkUpdates").IsEnabled&&w.FindName("updateAddress")==null&&UI<Border>("updatesPanel").ActualHeight<50,"single update row");
+  Assert(releases.Release.AbsoluteUri=="https://github.com/AygnAyx/SoundBuff-Releases/releases/latest","repository link");
+  CheckUpdates(()=>Task.FromResult(appVersion)).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Current&&Btn("checkUpdates").IsEnabled,"same version current");Shot("updatesCurrent");
+  CheckUpdates(()=>Task.FromResult(new Version(1,0,0,0))).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Current,"no downgrade");
+  CheckUpdates(delegate{throw new ReleaseRateLimit();}).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Busy&&Btn("checkUpdates").IsEnabled,"rate limited");Shot("updatesBusy");
+  CheckUpdates(delegate{throw new HttpRequestException();}).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Offline&&Btn("checkUpdates").IsEnabled,"retry after network failure");
+  CheckUpdates(()=>Task.FromResult(ParseRelease(releases,"v1.2.0-beta"))).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Invalid,"exclude preview tags");
+  foreach(var invalid in new[]{@"{""tag_name"":""v9.9.9"",""draft"":true}",@"{""tag_name"":""v9.9.9"",""prerelease"":true}"}){
+   CheckUpdates(()=>Task.FromResult(ParseRelease(releases,invalid))).GetAwaiter().GetResult();
+   Assert(updateStatus==UpdateStatus.Invalid,"exclude drafts and preview releases");
+  }
+  CheckUpdates(()=>Task.FromResult(new Version(appVersion.Major,appVersion.Minor+1,0,0))).GetAwaiter().GetResult();
+  Assert(updateStatus==UpdateStatus.Available&&Btn("checkUpdates").IsEnabled,"new release available");Shot("updatesAvailable");
+  updateStatus=UpdateStatus.Ready;latestVersion=null;DrawUpdates();
   Assert(UpdateFeed("file:///C:/Temp/x")==null&&UpdateFeed("https://user:secret@example.com/")==null,"reject local files and credentials");
-  var feed=UpdateFeed("https://github.com/example/SoundBuff/releases");
+  var feed=releases;
   using(var client=new HttpClient(new ReleaseResponse()))Assert(FetchRelease(feed,client).GetAwaiter().GetResult()>appVersion,"version parser");
   CheckOutputPriority();CheckKeys();
   Btn("meterTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("meterOptions");

@@ -6,6 +6,16 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 **Ayarlar → Uygulama** bölümünde açık temayı, yüksek ses uyarısını, Windows sesiyle eşitlemeyi, genel üst sınırı ve ses adımını ayarlayabilirsiniz. Yüzen düğmenin görünürlüğünü **Yüzen düğme** sekmesinden, ses göstergelerini **Göstergeler** sekmesinden yönetin.
 
+## İndirme ve güncelleme
+
+[SoundBuff.exe indir](https://github.com/AygnAyx/SoundBuff-Releases/releases/latest/download/SoundBuff.exe) · [Sürüm notları](https://github.com/AygnAyx/SoundBuff-Releases/releases/latest)
+
+Windows x64 ve .NET Framework 4.8 gerekir. İlk kullanımda SoundBuff.exe dosyasını çalıştırın. %100 üzerinde ses yükseltme ve çıkış filtreleri için ilgili aygıtta Equalizer APO etkin olmalıdır.
+
+**Ayarlar → Uygulama → Güncellemeler** satırındaki **Denetle** düğmesi GitHub üzerinden son kararlı sürümü sorgular. GitHub hesabı gerekmez. Denetim yalnızca düğmeye bastığınızda çalışır. Yeni sürüm varsa **Sürümü aç** ile GitHub indirme sayfasına gidin.
+
+Güncellemek için devam eden kaydınızı kaydedin, sistem tepsisindeki SoundBuff menüsünden **Çıkış** seçeneğini kullanın ve eski EXE dosyasını indirdiğiniz sürümle değiştirin. Kullanıcı ayarları ayrı saklanır.
+
 ## Yüzde göstergesi
 
 Ses ve mikrofon göstergelerinde %0–100 arası Windows seviyesini izler. Yükseltme aralığı ekranda %100–500 arasına orantılı olarak dağıtılır. En yüksek ayar %500 olarak gösterilir ve +20 dB (10 kat sinyal genliği) kazanca karşılık gelir. Yüzde, çubuktaki konumu gösterir. Çubuğun altındaki yüzde işaretlerine tıklayarak seviye seçebilirsiniz.
