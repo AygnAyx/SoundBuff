@@ -3,12 +3,9 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-// Shared-mode WASAPI. A test and a cable have different lifetimes. Never
-// monitor a microphone live on the speakers or save samples to disk.
 internal sealed class MicStream:IDisposable {
  const int Rate=48000;
  const uint ConvertPcm=0x88000000;
- readonly bool test;
  readonly string destination;
  internal readonly string Input;
  internal volatile bool Playing,Finished,Failed;
@@ -19,7 +16,7 @@ internal sealed class MicStream:IDisposable {
  long deadline;
  internal MicStream(string input,string output,float gain,bool preview,VoiceOptions options){
   Effects=options;
-  Input=input;destination=output;test=preview;
+  Input=input;destination=output;
   Renew(gain);
   var thread=new Thread(Pump){IsBackground=true,Name=preview?"SoundBuff mic test":"SoundBuff virtual mic"};
   thread.SetApartmentState(ApartmentState.MTA);thread.Start();
@@ -29,7 +26,7 @@ internal sealed class MicStream:IDisposable {
   Gain=Math.Max(0,Math.Min(1,gain));
   Interlocked.Exchange(ref deadline,Stopwatch.GetTimestamp()+Stopwatch.Frequency*2);
  }
- bool Cancelled{get{return stop||!test&&Stopwatch.GetTimestamp()>Interlocked.Read(ref deadline);}}
+ bool Cancelled{get{return stop||Stopwatch.GetTimestamp()>Interlocked.Read(ref deadline);}}
  internal static void Attenuate(short[] samples,int length,float gain){
   if(gain<=0){Array.Clear(samples,0,length);return;}
   if(gain<1)for(int i=0;i<length;i++)samples[i]=(short)(samples[i]*gain);
@@ -38,7 +35,6 @@ internal sealed class MicStream:IDisposable {
   ProcessAudio.Client source=null,sink=null;
   object reader=null,writer=null;
   var processor=new VoiceProcessor();
-  short[] clip=test?new short[Rate*3*2]:null;
   short[] packet=new short[Rate/5*2];
   try{
    var watch=Stopwatch.StartNew();
@@ -55,7 +51,7 @@ internal sealed class MicStream:IDisposable {
    uint capacity;sink.GetBufferSize(out capacity);
    if(Cancelled)return;
    source.Start();
-   int saved=0;bool started=false;
+   bool started=false;
    while(!Cancelled){
     uint count;
     capture.GetNextPacketSize(out count);
@@ -70,32 +66,12 @@ internal sealed class MicStream:IDisposable {
      else Marshal.Copy(data,packet,0,n);
     }finally{capture.ReleaseBuffer(frames);}
     processor.Apply(packet,n,Effects);EchoUnavailable=processor.EchoUnavailable;
-    if(test){
-     n=Math.Min(n,clip.Length-saved);
-     Array.Copy(packet,0,clip,saved,n);saved+=n;
-     if(saved==clip.Length)break;
-     continue;
-    }
     watch.Restart();
     uint used;sink.GetCurrentPadding(out used);
     if(frames==0||frames>capacity-used||Cancelled)continue;
     Attenuate(packet,n,Gain);
     Write(output,packet,0,frames);
-    if(!started&&used+frames>=Math.Min(capacity/2,960u)){sink.Start();started=true;}
-   }
-   if(!test||Cancelled)return;
-   source.Stop();Playing=true;
-   Attenuate(clip,saved,Gain);
-   watch.Restart();
-   int pos=0;
-   while(!Cancelled){
-    if(watch.ElapsedMilliseconds>5500)throw new TimeoutException();
-    uint used;sink.GetCurrentPadding(out used);
-    if(pos==saved&&used==0)break;
-    uint frames=Math.Min(capacity-used,(uint)(saved-pos)/2);
-    if(frames==0){Thread.Sleep(4);continue;}
-    Write(output,clip,pos,frames);pos+=(int)frames*2;
-    if(!started){sink.Start();started=true;}
+    if(!started&&used+frames>=Math.Min(capacity/2,960u)){sink.Start();started=true;Playing=true;}
    }
   }catch(Exception){Failed=!stop;}
   finally{
@@ -104,7 +80,6 @@ internal sealed class MicStream:IDisposable {
    processor.Dispose();
    ProcessAudio.Release(reader);ProcessAudio.Release(writer);
    ProcessAudio.Release(source);ProcessAudio.Release(sink);
-   if(clip!=null)Array.Clear(clip,0,clip.Length);
    Array.Clear(packet,0,packet.Length);
    Finished=true;
   }

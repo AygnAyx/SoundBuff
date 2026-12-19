@@ -39,7 +39,25 @@ partial class Ses{
  }
  static OutputProfile ActiveProfile{get{return For(ActiveKey);}}
  static string Number(double d){return d.ToString("0.0##",inv);}
+ // Only retry Windows sharing/lock violations. Keep the wait bounded on the UI thread.
+ static TResult WithFileRetry<TResult>(string path,Func<TResult> action){
+  for(int attempt=0;;attempt++){
+   try{return action();}
+   catch(IOException ex){
+    if(ex.HResult!=unchecked((int)0x80070020)&&ex.HResult!=unchecked((int)0x80070021))throw;
+    if(attempt>=4)throw new IOException(Path.GetFileName(path)+" · "+
+     T("Dosya kullanımda. Tekrar deneyin.","File in use. Try again."),ex);
+    System.Threading.Thread.Sleep(6<<attempt);
+   }
+  }
+ }
+ static string ReadAudioFile(string path){
+  return WithFileRetry(path,()=>File.ReadAllText(path));
+ }
  static void Atomic(string path,string value,string before){
+  WithFileRetry(path,delegate{ReplaceChecked(path,value,before);return true;});
+ }
+ static void ReplaceChecked(string path,string value,string before){
   string temp=path+"."+Guid.NewGuid()+".tmp";
   try{
    File.WriteAllText(temp,value,new UTF8Encoding(false));
@@ -103,9 +121,9 @@ partial class Ses{
   cfg.Paused=paused;disk=file;
  }
  static string ReadProfile(){
-  string main=File.ReadAllText(MainFile);
+  string main=ReadAudioFile(MainFile);
   if(HasLink(main)){
-   string text=File.ReadAllText(ManagedFile);
+   string text=ReadAudioFile(ManagedFile);
    if(!managed||disk!=text){
     ReloadFilters(text);
     if(text.Contains("# SesArtiBase: ")){managed=true;StoreFilters();}
@@ -115,18 +133,18 @@ partial class Ses{
   }
   managed=false;
   if(!main.Trim().Equals("Include: peace.txt",StringComparison.OrdinalIgnoreCase))throw new IOException("config.txt");
-  string s=File.ReadAllText(profile);if(!pattern.IsMatch(s))throw new IOException("peace.txt");
+  string s=ReadAudioFile(profile);if(!pattern.IsMatch(s))throw new IOException("peace.txt");
   return s;
  }
  static void EnableProfiles(){
   if(!File.Exists(MainFile))throw new IOException(T("Equalizer APO kurulumunu tamamlayın.","Complete Equalizer APO setup."));
-  string main=File.ReadAllText(MainFile);
+  string main=ReadAudioFile(MainFile);
   if(HasLink(main)){ReadProfile();return;}
   if(!testing&&Process.GetProcessesByName("Peace").Length>0)throw new IOException(T("Önce Peace uygulamasını kapatın.","Close Peace first."));
   if(managed||cfg.SetupDone&&File.Exists(ManagedFile))throw new IOException(T("APO yapılandırması başka bir uygulama tarafından değiştirilmiş. config.txt dosyası korunuyor.","Another app changed the APO configuration. config.txt was preserved."));
   bool simple=false;
   if(main.Trim().Equals("Include: peace.txt",StringComparison.OrdinalIgnoreCase)){
-   var m=pattern.Match(File.ReadAllText(profile));
+   var m=pattern.Match(ReadAudioFile(profile));
    if(m.Success){
     simple=true;double initial=double.Parse(m.Groups[1].Value,inv);
     if(initial<0||initial>20)throw new IOException("Peace gain");
@@ -138,14 +156,14 @@ partial class Ses{
   }
   var backup=MainFile+".SesArti-"+DateTime.Now.ToString("yyyyMMddHHmmssfff")+".bak";
   File.Copy(MainFile,backup);
-  string prior=File.Exists(ManagedFile)?File.ReadAllText(ManagedFile):null;
+  string prior=File.Exists(ManagedFile)?ReadAudioFile(ManagedFile):null;
   if(prior!=null&&!prior.StartsWith(Header))throw new IOException("SesArti.txt");
   string next=BuildFilters();Atomic(ManagedFile,next,prior);
   Atomic(MainFile,(simple?"":main+"\r\n")+Link+"\r\n",main);
   disk=next;managed=true;Persist();
  }
  static void StoreFilters(){
-  if(!managed||!HasLink(File.ReadAllText(MainFile)))throw new IOException(T("Aygıt kurulumunu tamamlayın.","Complete device setup."));
+  if(!managed||!HasLink(ReadAudioFile(MainFile)))throw new IOException(T("Aygıt kurulumunu tamamlayın.","Complete device setup."));
   string next=BuildFilters();
   if(disk!=next){Atomic(ManagedFile,next,disk);disk=next;}
  }

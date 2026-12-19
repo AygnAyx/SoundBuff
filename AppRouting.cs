@@ -3,6 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 
+public sealed class AppDestination {
+ public string Key,Name,Device,DeviceName;
+ // Remember the last process set only for this SoundBuff run.
+ internal string Observed;
+}
 public sealed class AppRoute {
  public string Key,Name;
  public List<string> Copies=new List<string>();

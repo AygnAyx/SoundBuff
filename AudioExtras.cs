@@ -69,6 +69,10 @@ partial class Ses {
    case 2:return T("Robot","Robot");
    case 3:return T("Yankı","Echo");
    case 4:return T("Tremolo","Tremolo");
+   case 5:return T("Sincap","Chipmunk");
+   case 6:return T("Dev","Giant");
+   case 7:return T("Atari","Arcade");
+   case 8:return T("Mağara","Cavern");
    default:return T("Kapalı","Off");
   }
  }
@@ -79,10 +83,24 @@ partial class Ses {
   return result;
  }
  static void MicExtras(){
-  Choice(T("Mikrofon efekti","Microphone effect"),VoiceEffect(cfg.MicFx),new[]{0,1,2,3,4},VoiceEffect,v=>{cfg.MicFx=v;UpdateVoice();});
+  Choice(T("Mikrofon efekti","Microphone effect"),VoiceEffect(cfg.MicFx),new[]{0,1,2,3,4,5,6,7,8},VoiceEffect,v=>{cfg.MicFx=v;UpdateVoice();});
+  string intensity=T("Efekt şiddeti","Effect intensity");
+  var mix=new Slider{Minimum=0,Maximum=100,Value=Math.Max(0,Math.Min(100,cfg.MicFxMix)),
+   TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Width=145,Height=28,
+   VerticalAlignment=VerticalAlignment.Center,Template=slider.Template,Foreground=BrushOf("accent"),Background=BrushOf("accent")};
+  AutomationProperties.SetName(mix,intensity);
+  var amount=new TextBlock{Width=48,TextAlignment=TextAlignment.Right,VerticalAlignment=VerticalAlignment.Center,
+   Foreground=BrushOf("accent"),Text=PercentText((int)mix.Value)};
+  var line=new StackPanel{Orientation=Orientation.Horizontal};
+  line.Children.Add(mix);line.Children.Add(amount);
+  Row(intensity,new ContentControl{Content=line,IsEnabled=cfg.MicFx!=0,Opacity=cfg.MicFx==0?.45:1});
+  mix.ValueChanged+=delegate{
+   cfg.MicFxMix=(int)Math.Round(mix.Value);amount.Text=PercentText(cfg.MicFxMix);
+   UpdateVoice();mixDirty=true;mixSave.Stop();mixSave.Start();
+  };
   MicOption(T("Ekolayzer (dB)","Equalizer (dB)"),cfg.MicEq,v=>cfg.MicEq=v);
   var list=UI<StackPanel>("rows");
-  var header=(Grid)list.Children[1];
+  var header=(Grid)list.Children[2];
   var reset=new Button{Content=T("Sıfırla","Reset"),FontSize=12,Height=27,Padding=new Thickness(9,0,9,0),
    Margin=new Thickness(0,0,56,0),Foreground=BrushOf("accent"),HorizontalAlignment=HorizontalAlignment.Right};
   reset.Click+=delegate{Change(delegate{cfg.MicBands=null;UpdateVoice();});};
@@ -96,7 +114,7 @@ partial class Ses {
    var column=new StackPanel();
    var label=new TextBlock{TextAlignment=TextAlignment.Center,FontSize=12,Height=19,FontWeight=FontWeights.SemiBold};
    var bar=new Slider{Minimum=-6,Maximum=6,Value=values[i],SmallChange=1,LargeChange=2,TickFrequency=1,
-    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=87,
+    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=76,
     Template=(ControlTemplate)w.FindResource("eqSlider"),Cursor=Cursors.Hand};
    AutomationProperties.SetName(bar,frequencies[i]+" Hz");
    Action readout=delegate{
@@ -117,7 +135,7 @@ partial class Ses {
   }
   Toggle(T("Mikrofon açma / kapama sesi","Mic on / off sound"),cfg.MicChime,v=>cfg.MicChime=v);
   Toggle(T("Bilgisayar kilitlenince sessize al","Mute mic when Windows locks"),cfg.MicLock,v=>cfg.MicLock=v);
-  Txt("info").Text=T("Efektler ve ekolayzer testte ve sanal girişlerde çalışır. Kilidi açtığında mikrofon sessiz kalır.",
-    "Effects and EQ apply to tests and virtual inputs. Unlocking keeps the microphone muted.");
+  Txt("info").Text=T("Efektler ve ekolayzer testte, kayıtta ve sanal girişlerde çalışır. Kilidi açtığında mikrofon sessiz kalır.",
+    "Effects and EQ apply to tests, recordings and virtual inputs. Unlocking keeps the microphone muted.");
  }
 }

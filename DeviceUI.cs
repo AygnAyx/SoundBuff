@@ -18,7 +18,8 @@ partial class Ses{
  static OutputProfile EditingProfile{get{return ShowingDefault?cfg.CommonProfile:For(editing);}}
  static Endpoint Selected{get{return outputs.Find(x=>x.Id==ActiveKey);}}
  static bool HasApo{get{return testing||File.Exists(MainFile)&&File.Exists(Path.Combine(Directory.GetParent(dir).FullName,"DeviceSelector.exe"));}}
- static int MaxLevel{get{return !testing&&(!linked||!managed&&cfg.SetupDone)?100:DeviceCap(ActiveProfile);}}
+ static bool ActiveBoost{get{return testing||linked&&(managed||!cfg.SetupDone);}}
+ static int MaxLevel{get{return ActiveBoost?DeviceCap(ActiveProfile):100;}}
  static string lastObserved;
  static string volumeDevice;
  static string approvedOutput;
@@ -57,6 +58,7 @@ partial class Ses{
    text.Text=playing?(OutputSilent(entry.Key)?T("Sessiz","Muted"):P(live)):OutputLevel(entry.Key);
    if(!Master.Muted&&!cfg.Paused&&active&&cfg.HoldLevel&&For(entry.Key).LastLevel>=0&&For(entry.Key).LastLevel!=Level)
     text.Text=SavedText(entry.Key)+" → "+P(Level);
+   if(!cfg.Paused&&!OutputSilent(entry.Key)&&issues.ContainsKey("gain:"+entry.Key))text.Text="≈"+text.Text;
    text.ToolTip=T("Son aygıt seviyesi  ","Last device volume  ")+SavedText(entry.Key);
   }
  }
@@ -281,7 +283,7 @@ partial class Ses{
   bool quiet=playing&&quietStreams.Contains(e.Id);
   bool highlighted=active||playing&&!quiet;
   Grid row=new Grid{Height=50,Tag=e.Id};
-  TextBlock icon=new TextBlock{Text=OutputGlyph(e),FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=16,Foreground=BrushOf(highlighted?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
+  TextBlock icon=new SoundBuff.Controls.SymbolText{Text=OutputGlyph(e),FontSize=16,Foreground=BrushOf(highlighted?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
   StackPanel desc=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(30,0,0,0)};
   string name=e.Name;
   if(outputs.Count(x=>x.Name==name)>1)name+=" · "+e.Driver;
@@ -334,10 +336,10 @@ partial class Ses{
   face.Click+=delegate{if(!face.Focusable)return;if(active)DeviceSettings(e.Id);else SwitchOutput(e);};
   row.Children.Add(face);
   if(!setup){
-   var button=new Button{Content="\uE713",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontWeight=FontWeights.Normal,FontSize=16,Width=48,Height=32,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,1,0),Padding=new Thickness(0),ToolTip=T("Aygıt profili","Device profile")};
-   button.Background=BrushOf(active?"tint":"card");button.Foreground=BrushOf(active?"accent":"sub");
+   var button=new Button{Content="\uE713",ContentTemplate=(DataTemplate)w.FindResource("symbolFace"),UseLayoutRounding=false,FontWeight=FontWeights.Normal,FontSize=16,Width=48,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,1,1,1),Padding=new Thickness(0),ToolTip=T("Aygıt profili","Device profile")};
+   button.Background=Brushes.Transparent;button.Foreground=BrushOf(active?"accent":"sub");
    if(install){
-    button=new Button{Content=T("Kur","Set up"),ToolTip=T("Yükseltmeyi kur","Set up boost"),Height=32,Width=48,Margin=new Thickness(0,0,1,0),Padding=new Thickness(1),FontSize=12,Background=BrushOf("tint"),Foreground=BrushOf("accent"),HorizontalAlignment=HorizontalAlignment.Right};
+    button=new Button{Content=T("Kur","Set up"),ToolTip=T("Yükseltmeyi kur","Set up boost"),Width=48,Margin=new Thickness(0,1,1,1),Padding=new Thickness(1),FontSize=12,Background=Brushes.Transparent,Foreground=BrushOf("accent"),HorizontalAlignment=HorizontalAlignment.Right};
     button.Click+=delegate{Choose(e.Id);};
    }else button.Click+=delegate{DeviceSettings(e.Id);};
    row.Children.Add(button);
@@ -453,7 +455,7 @@ partial class Ses{
   var editSound=new Button{Content=PresetName(p.Eq)+"   ›",Width=FloatChoiceWidth,Height=FloatChoiceHeight,Padding=new Thickness(4,0,4,0)};
   editSound.Click+=delegate{SoundPage(p);};
   Row(T("Ses profili ve denge","Profile and balance"),editSound);
-  Choice(T("Aygıt üst sınırı","Device limit"),P(p.Limit),new[]{100,125,150,200,250,300,400,500,600,750,1000},P,v=>UpdateProfile(p,p.Enhance,p.Eq,v));
+  Choice(T("Aygıt üst sınırı","Device limit"),P(p.Limit),volumeLimits,P,v=>UpdateProfile(p,p.Enhance,p.Eq,v));
   var share=UI<CheckBox>("shareProfile");
   Txt("shareProfileLabel").Text=T("Tüm aygıtlarda aynı profili kullan","Use the same profile on all devices");
   AutomationProperties.SetName(share,Txt("shareProfileLabel").Text);
@@ -556,7 +558,9 @@ partial class Ses{
     Process.Start(new ProcessStartInfo(Path.Combine(root,"DeviceSelector.exe")){WorkingDirectory=root,UseShellExecute=true});return;
    }
    if(!testing&&UI<CheckBox>("localInstall").IsChecked==true)InstallLocal();
+   bool checkMic=!cfg.SetupDone||UI<CheckBox>("localInstall").IsChecked==true;
    cfg.SetupDone=true;Persist();Page(false);Refresh(true);Discover();RenderDevices();
+   if(checkMic&&MicAccessBlocked())OpenMicPrivacy();
   }catch(OperationCanceledException){}catch(Exception ex){MessageBox.Show(w,ex.Message,"SoundBuff");}
  }
 }

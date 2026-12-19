@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="SoundBuff" Width="448" Height="672" WindowStyle="None" AllowsTransparency="True" ResizeMode="CanMinimize" Background="Transparent" Foreground="{DynamicResource ink}" FontFamily="Segoe UI" UseLayoutRounding="True" WindowStartupLocation="Manual">
+﻿<Window xmlns:sb="clr-namespace:SoundBuff.Controls;assembly=SoundBuff" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="SoundBuff" Width="448" Height="672" WindowStyle="None" AllowsTransparency="True" ResizeMode="CanMinimize" Background="Transparent" Foreground="{DynamicResource ink}" FontFamily="Segoe UI" UseLayoutRounding="True" WindowStartupLocation="Manual">
 <Window.Resources>
     <ControlTemplate x:Key="squareCheck" TargetType="CheckBox">
      <StackPanel Background="Transparent" Orientation="Horizontal">
@@ -21,10 +21,17 @@
   M27.7867,12.3033 C27.7867,11.9683 28.0583,11.6967 28.3933,11.6967 S29,11.9683 29,12.3033 L29,16.91 C29,17.2451 28.7284,17.5167 28.3933,17.5167 S27.7867,17.2451 27.7867,16.91 Z
   M36.2133,12.3033 C36.2133,11.9683 35.9417,11.6967 35.6067,11.6967 S35,11.9683 35,12.3033 L35,16.91 C35,17.2451 35.2716,17.5167 35.6067,17.5167 S36.2133,17.2451 36.2133,16.91 Z
  </Geometry>
+ <ControlTemplate x:Key="mixerSpeaker" TargetType="Control">
+  <Border Background="{TemplateBinding Background}" CornerRadius="10">
+   <sb:SymbolText FontFamily="Segoe MDL2 Assets" Text="&#xE767;" FontSize="21" FontWeight="Normal"
+    Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Border>
+ </ControlTemplate>
  <ControlTemplate x:Key="appLogo" TargetType="Control">
   <Viewbox UseLayoutRounding="False">
    <Border Width="64" Height="64" CornerRadius="19" Background="{TemplateBinding Background}">
     <Canvas>
+     <Canvas.RenderTransform><TranslateTransform Y="1"/></Canvas.RenderTransform>
      <Path Data="{StaticResource soundMark}" Stroke="{TemplateBinding Foreground}" StrokeThickness="6"
           StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
      <Path Data="{StaticResource soundMarkSlots}" Fill="{TemplateBinding Background}"/>
@@ -59,6 +66,8 @@
    </Grid>
    <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource hover}"/><Setter Property="Foreground" Value="{DynamicResource ink}"/></Trigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="minus"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="box" Property="Background" Value="{DynamicResource minusHover}"/></MultiTrigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="plus"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="box" Property="Background" Value="{DynamicResource plusHover}"/></MultiTrigger>
     <Trigger Property="Tag" Value="selectedTab"><Setter TargetName="box" Property="Background" Value="{DynamicResource accent}"/></Trigger>
     <Trigger Property="Tag" Value="preset"><Setter TargetName="rim" Property="BorderBrush" Value="{DynamicResource accent}"/><Setter TargetName="rim" Property="Opacity" Value=".55"/></Trigger>
     <Trigger Property="Tag" Value="primary"><Setter TargetName="box" Property="Background" Value="{DynamicResource accent}"/></Trigger>
@@ -80,7 +89,10 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <DataTemplate x:Key="symbolFace"><sb:SymbolText Text="{Binding}"/></DataTemplate>
  <Style x:Key="ico" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Setter Property="ContentTemplate" Value="{StaticResource symbolFace}"/>
+  <Setter Property="UseLayoutRounding" Value="False"/>
   <Setter Property="Background" Value="Transparent"/><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="0"/><Setter Property="FontWeight" Value="Normal"/>
  </Style>
  <ControlTemplate x:Key="rail" TargetType="RepeatButton"><Grid Background="Transparent"><Border Height="8" CornerRadius="4" Background="{TemplateBinding Background}"/></Grid></ControlTemplate>
@@ -105,6 +117,21 @@
    </Track>
   </Grid>
  </ControlTemplate>
+ <Style x:Key="noticeCard" TargetType="Border">
+  <Setter Property="VerticalAlignment" Value="Top"/>
+  <Setter Property="Visibility" Value="Collapsed"/>
+  <Setter Property="CornerRadius" Value="13"/>
+  <Setter Property="Padding" Value="10,7"/>
+  <Setter Property="Background" Value="{DynamicResource bg}"/>
+  <Setter Property="BorderBrush" Value="{DynamicResource line}"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+ </Style>
+ <Style x:Key="dismissNotice" TargetType="Button" BasedOn="{StaticResource ico}">
+  <Setter Property="Width" Value="27"/><Setter Property="Height" Value="28"/>
+  <Setter Property="Margin" Value="5,0,0,0"/><Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="{DynamicResource sub}"/>
+ </Style>
 </Window.Resources>
 <Grid>
 <Border Name="pageBody" Background="{DynamicResource bg}" CornerRadius="20" BorderBrush="{DynamicResource edge}" BorderThickness="1" Padding="20,16,20,18">
@@ -120,12 +147,17 @@
     <Control.Effect><DropShadowEffect ShadowDepth="0" BlurRadius="15" Opacity="0"/></Control.Effect>
    </Control>
   </Button>
+  <Border Name="recordHeader" Height="32" Margin="9,0,0,0" Background="{DynamicResource card}" CornerRadius="10" Visibility="Collapsed">
+   <StackPanel Orientation="Horizontal">
+    <Button Name="recordStop" Width="32" Height="32" Padding="0" Background="{DynamicResource minusFill}">
+     <Border Width="11" Height="11" CornerRadius="2" Background="{DynamicResource minusInk}"/>
+    </Button>
+    <TextBlock Name="recordClock" Margin="9,0,10,0" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+   </StackPanel>
+  </Border>
   <TextBlock Name="brandName" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,12,0"/>
  </StackPanel>
  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,-5,0">
-  <Button Name="statusButton" Margin="0,0,8,0" MinWidth="70" Height="28" Padding="9,0" FontSize="12">
-   <StackPanel Orientation="Horizontal"><TextBlock VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" Text="&#xE7E8;" Margin="0,0,6,0"/><TextBlock Name="statusLabel" TextAlignment="Center" MinWidth="34" Margin="0,0,1,0" VerticalAlignment="Center"/></StackPanel>
-  </Button>
   <Button Name="settings" Content="&#xE713;">
    <Button.Style>
     <Style TargetType="Button" BasedOn="{StaticResource ico}">
@@ -147,13 +179,13 @@
  <Border Background="{DynamicResource card}" CornerRadius="13" Padding="2,4" Height="44" Margin="0,0,0,12">
   <UniformGrid Rows="1">
    <Button Name="mainLevels" FontSize="14" Margin="2,0" Padding="0"><StackPanel Orientation="Horizontal">
-    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE767;" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+    <sb:SymbolText FontFamily="Segoe MDL2 Assets" Text="&#xE767;" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
     <TextBlock Name="generalTabLabel" Margin="8,0,2,0"/></StackPanel></Button>
    <Button Name="appLevels" FontSize="14" Margin="2,0" Padding="0"><StackPanel Orientation="Horizontal">
     <ContentControl Name="mixGlyph" Focusable="False" VerticalAlignment="Center"/>
     <TextBlock Name="appsTabLabel" Margin="6,0,2,0"/></StackPanel></Button>
    <Button Name="micLevels" FontSize="14" Margin="2,0" Padding="0"><StackPanel Orientation="Horizontal">
-    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+    <sb:SymbolText FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
     <TextBlock Name="micTabLabel" Margin="6,0,2,0"/></StackPanel></Button>
   </UniformGrid>
  </Border>
@@ -162,33 +194,32 @@
    <Grid>
    <Grid Name="meterHost" IsHitTestVisible="False" ClipToBounds="True" Height="128" Margin="0,2,0,0" VerticalAlignment="Top">
     <Grid.OpacityMask>
-     <RadialGradientBrush Center=".5,.85" GradientOrigin=".5,.85" RadiusX=".38" RadiusY=".26">
-      <GradientStop Color="#55FFFFFF" Offset="0"/>
-      <GradientStop Color="#77FFFFFF" Offset=".65"/>
+     <RadialGradientBrush Center=".5,.92" GradientOrigin=".5,.92" RadiusX=".51" RadiusY=".89">
+      <GradientStop Color="#14FFFFFF" Offset="0"/>
+      <GradientStop Color="#29FFFFFF" Offset=".53"/>
+      <GradientStop Color="#6BFFFFFF" Offset=".76"/>
       <GradientStop Color="White" Offset="1"/>
      </RadialGradientBrush>
     </Grid.OpacityMask>
    </Grid>
    <StackPanel>
     <Grid Height="32">
-     <TextBlock Name="levelTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     <Button Name="mute" FontSize="13" HorizontalAlignment="Right" Padding="11,0">
-      <StackPanel Orientation="Horizontal">
-       <TextBlock Name="muteIcon" FontSize="16" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontWeight="Normal"/>
-       <TextBlock Name="muteLabel" MinWidth="58" TextAlignment="Center" Margin="7,0,0,0" VerticalAlignment="Center"/>
-      </StackPanel>
-     </Button>
+     <TextBlock Name="generalVolumeTitle" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
     </Grid>
    <Grid>
-    <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
-     <Button Name="minus" Width="44" Height="44" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    <Border Background="Transparent" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
+     <Button Name="minus" Tag="minus" Opacity=".86" Width="44" Height="44" Padding="0" Background="{DynamicResource minusFill}" AutomationProperties.Name="&#x2212;"><Path Width="18" Height="18" Data="M1,9 H17" Stroke="{DynamicResource minusInk}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
     </Border>
-    <TextBlock Name="value" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
-    <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
-     <Button Name="plus" Width="44" Height="44" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
+    <TextBlock Name="value" VerticalAlignment="Center" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
+    <TextBlock Name="outputElapsed" VerticalAlignment="Center" Visibility="Collapsed" Foreground="{Binding Foreground,ElementName=value}" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
+    <Border Background="Transparent" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
+     <Button Name="plus" Tag="plus" Opacity=".86" Width="44" Height="44" Padding="0" Background="{DynamicResource tint}" AutomationProperties.Name="+"><Path Width="18" Height="18" Data="M1,9 H17 M9,1 V17" Stroke="{DynamicResource accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
     </Border>
    </Grid>
-   <TextBlock Name="hint" HorizontalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="13" Margin="0,1,0,8"/>
+    <Grid>
+    <TextBlock Name="hint" HorizontalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="13" Margin="0,1,0,8"/>
+     <TextBlock Name="outputSize" Visibility="Collapsed" HorizontalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" Margin="0,1,0,8"/>
+    </Grid>
    <Grid>
     <Slider Name="gain" Minimum="0" Maximum="200" SmallChange="1" LargeChange="10" Height="32" IsMoveToPointEnabled="True" Cursor="Hand">
      <Slider.Template><ControlTemplate TargetType="Slider"><Track x:Name="PART_Track">
@@ -197,69 +228,114 @@
       <Track.IncreaseRepeatButton><RepeatButton Background="{DynamicResource line}" Template="{StaticResource rail}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
      </Track></ControlTemplate></Slider.Template>
     </Slider>
+    <Grid Name="homeBarHost" Margin="11,28,11,0" IsHitTestVisible="False"/>
     <Border Name="marker" IsHitTestVisible="False" Width="2" Height="14" CornerRadius="1" Background="{DynamicResource ink}" Opacity=".72"/>
    </Grid>
    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="0,0,0,11">
+    <Grid.Resources>
+     <Style TargetType="TextBlock">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Style.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource ink}"/></Trigger>
+       <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Hidden"/></Trigger>
+      </Style.Triggers>
+     </Style>
+    </Grid.Resources>
     <TextBlock Name="minText" HorizontalAlignment="Left" Margin="3,0,0,0"/>
     <TextBlock Name="halfText" HorizontalAlignment="Left" Width="46" TextAlignment="Center"/>
-    <TextBlock Name="midText" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource accent}"/>
+    <TextBlock Name="midText" HorizontalAlignment="Center" FontWeight="SemiBold"/>
     <TextBlock Name="boostText" HorizontalAlignment="Left" Width="46" TextAlignment="Center"/>
     <TextBlock Name="maxText" HorizontalAlignment="Right" Margin="0,0,3,0"/>
    </Grid>
-   <UniformGrid Rows="1" Height="36" Margin="-3,0"><Button Name="p0" Margin="3,0"/><Button Name="p1" Margin="3,0"/><Button Name="p2" Margin="3,0"/><Button Name="p3" Margin="3,0"/><Button Name="p4" Margin="3,0"/></UniformGrid>
+    <UniformGrid Rows="1" Height="36" Margin="-3,0" Background="Transparent">
+     <Button Name="mute" Margin="3,0" Padding="0"><StackPanel Orientation="Horizontal">
+      <sb:SymbolText Name="muteIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+      <TextBlock Name="muteLabel" Margin="8,0,0,0"/></StackPanel></Button>
+     <Button Name="outputRecord" FontSize="13" Margin="3,0" Padding="0">
+      <StackPanel Orientation="Horizontal">
+       <Border Name="outputRecordIcon" Background="{DynamicResource minusInk}" CornerRadius="6" Width="11" Height="11" VerticalAlignment="Center"/>
+       <TextBlock Name="outputRecordLabel" Margin="8,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+     </Button>
+     <Grid Margin="3,0">
+      <Button Name="statusButton" Padding="0"><StackPanel Orientation="Horizontal">
+       <sb:SymbolText FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" Text="&#xE7E8;" VerticalAlignment="Center"/>
+       <TextBlock Name="statusLabel" Margin="8,0,0,0"/></StackPanel></Button>
+      <Button Name="outputPause" Padding="0" Visibility="Collapsed"><StackPanel Orientation="Horizontal">
+       <sb:SymbolText Name="outputPauseIcon" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" VerticalAlignment="Center"/>
+       <TextBlock Name="outputPauseLabel" Margin="8,0,0,0"/></StackPanel></Button>
+     </Grid>
+    </UniformGrid>
    </StackPanel>
    </Grid>
   </Border>
  </StackPanel>
  <Grid Name="micPanel" Height="524" Visibility="Collapsed">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="56"/><RowDefinition/></Grid.RowDefinitions>
-  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,12">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="64"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,14">
+   <Grid>
+   <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" Height="128" Margin="0,2,0,0" VerticalAlignment="Top" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
    <StackPanel>
-    <Button Name="micDevice" HorizontalContentAlignment="Stretch" Height="38" Padding="12,0">
+    <Button Name="micDevice" HorizontalContentAlignment="Stretch" Height="32" Padding="12,0">
      <Grid>
-      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontWeight="Normal" VerticalAlignment="Center" FontSize="16"/>
+      <sb:SymbolText FontFamily="Segoe MDL2 Assets" Text="&#xE720;" FontWeight="Normal" VerticalAlignment="Center" FontSize="16"/>
       <TextBlock Name="micName" Margin="26,0,24,0" TextTrimming="CharacterEllipsis"/>
-      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12"/>
+      <sb:SymbolText FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12"/>
      </Grid>
     </Button>
-    <Grid Height="104" Margin="0,4,0,0">
-     <Grid Name="micMeterHost" IsHitTestVisible="False" ClipToBounds="True" OpacityMask="{Binding OpacityMask,ElementName=meterHost}"/>
-     <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
-      <Button Name="micMinus" Width="44" Height="44" Content="&#xE738;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
-     </Border>
-     <TextBlock Name="micValue" FontSize="48" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     <Border Background="{DynamicResource card}" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
-      <Button Name="micPlus" Width="44" Height="44" Content="&#xE710;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="18"/>
-     </Border>
+   <Grid>
+    <Border Background="Transparent" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Left">
+     <Button Name="micMinus" Tag="minus" Opacity=".86" Width="44" Height="44" Padding="0" Background="{DynamicResource minusFill}" AutomationProperties.Name="&#x2212;"><Path Width="18" Height="18" Data="M1,9 H17" Stroke="{DynamicResource minusInk}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
+    </Border>
+    <TextBlock Name="micValue" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
+    <TextBlock Name="micElapsed" Visibility="Collapsed" Foreground="{Binding Foreground,ElementName=micValue}" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="72" LineStackingStrategy="BlockLineHeight"/>
+    <Border Background="Transparent" CornerRadius="9" VerticalAlignment="Center" HorizontalAlignment="Right">
+     <Button Name="micPlus" Tag="plus" Opacity=".86" Width="44" Height="44" Padding="0" Background="{DynamicResource tint}" AutomationProperties.Name="+"><Path Width="18" Height="18" Data="M1,9 H17 M9,1 V17" Stroke="{DynamicResource accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
+    </Border>
+   </Grid>
+    <Grid>
+     <TextBlock Name="micHint" TextAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" Height="17" Margin="0,1,0,8" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+     <TextBlock Name="micSize" Visibility="Collapsed" HorizontalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" Margin="0,1,0,8"/>
     </Grid>
-    <Grid><Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="28" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
+    <Grid><Slider Name="micGain" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Height="32" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" Cursor="Hand" Foreground="{DynamicResource accent}" Background="{DynamicResource accent}"/>
      <Border Name="micMark" Visibility="Collapsed" Background="{DynamicResource ink}" Height="14" Width="2" IsHitTestVisible="False"/>
     </Grid>
-    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="3,0,3,7">
+    <Grid TextBlock.FontSize="12" TextBlock.Foreground="{DynamicResource sub}" Margin="3,0,3,11">
      <TextBlock Name="micMin"/><TextBlock Name="micMid" HorizontalAlignment="Center"/><TextBlock Name="micMax" HorizontalAlignment="Right"/>
     </Grid>
-    <UniformGrid Rows="1" Height="36" Margin="-3,0">
+    <UniformGrid Rows="1" Height="36" Margin="-3,0" Background="Transparent">
      <Button Name="micMute" Margin="3,0" Padding="0"><StackPanel Orientation="Horizontal">
-      <TextBlock Name="micMuteIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
+      <sb:SymbolText Name="micMuteIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" FontWeight="Normal" VerticalAlignment="Center"/>
       <TextBlock Name="micMuteLabel" Margin="8,0,0,0"/></StackPanel></Button>
+     <Button Name="micRecord" FontSize="13" Margin="3,0" Padding="0">
+      <StackPanel Orientation="Horizontal">
+       <Border Name="micRecordIcon" Background="{DynamicResource minusInk}" CornerRadius="6" Width="11" Height="11" VerticalAlignment="Center"/>
+       <TextBlock Name="micRecordLabel" Margin="8,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+     </Button>
      <Button Name="micTest" Margin="3,0" Padding="0"><StackPanel Orientation="Horizontal">
-      <TextBlock Name="micTestIcon" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" VerticalAlignment="Center"/>
+      <sb:SymbolText Name="micTestIcon" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" VerticalAlignment="Center"/>
       <TextBlock Name="micTestLabel" Margin="8,0,0,0"/></StackPanel></Button>
     </UniformGrid>
-    <TextBlock Name="micHint" Margin="0,9,0,0" TextAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap"/>
    </StackPanel>
+   </Grid>
   </Border>
-  <Grid Grid.Row="1" Margin="0,9,0,0">
-   <Button Name="openNoise" Background="{DynamicResource card}" HorizontalContentAlignment="Stretch" Padding="16,0,68,0">
+  <Border Grid.Row="1" Margin="0,12,0,0" Background="{DynamicResource card}" CornerRadius="16">
+   <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
+   <Button Name="openNoise" Background="Transparent" HorizontalContentAlignment="Stretch" Padding="16,0,0,0">
     <Grid>
-     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="17" Text="&#xE767;" VerticalAlignment="Center" Foreground="{DynamicResource accent}"/>
+     <sb:SymbolText FontFamily="Segoe MDL2 Assets" FontSize="17" Text="&#xE767;" VerticalAlignment="Center" Foreground="{DynamicResource accent}"/>
      <TextBlock Name="micNoiseTitle" Margin="28,0,0,0" FontSize="14" VerticalAlignment="Center"/>
      <TextBlock Name="micNoiseState" Foreground="{DynamicResource sub}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
     </Grid>
    </Button>
-   <CheckBox Name="micNoiseOn" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
-  </Grid>
-  <Border Grid.Row="2" Margin="0,9,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,6,16,6">
+   <CheckBox Name="micNoiseOn" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
+   </Grid>
+  </Border>
+  <Grid Name="micSources" Grid.Row="2" Margin="0,9,0,0" Visibility="Collapsed"/>
+  <Border Name="micAppsPanel" Grid.Row="2" Margin="0,9,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,6,16,6">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <TextBlock Name="micAppsTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -277,6 +353,9 @@
    </Grid>
   </Border>
  </Grid>
+ <Border Name="appDetail" Height="524" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Padding="14,12,14,10">
+  <ScrollViewer Name="appDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+ </Border>
  <Grid Name="appVolume" Height="524" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="116"/><RowDefinition/><RowDefinition Height="50"/></Grid.RowDefinitions>
   <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,6,9,5"><StackPanel>
@@ -292,9 +371,9 @@
     </StackPanel></Border>
     <Grid Name="historyHeading" Height="40" Margin="0,12,0,0">
      <Button Name="historyButton" Background="{DynamicResource card}" Foreground="{DynamicResource sub}" Padding="14,0" HorizontalContentAlignment="Stretch">
-      <Grid><TextBlock FontFamily="Segoe MDL2 Assets" FontWeight="Normal" Text="&#xE81C;" VerticalAlignment="Center" FontSize="15"/>
+      <Grid><sb:SymbolText FontFamily="Segoe MDL2 Assets" FontWeight="Normal" Text="&#xE81C;" VerticalAlignment="Center" FontSize="15"/>
        <TextBlock Name="historyTitle" Margin="24,0,0,0"/>
-       <TextBlock Name="historyArrow" HorizontalAlignment="Right" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/></Grid>
+       <sb:SymbolText Name="historyArrow" HorizontalAlignment="Right" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/></Grid>
      </Button>
     </Grid>
     <Border Name="pastCard" Visibility="Collapsed" Margin="0,6,0,0" Background="{DynamicResource card}" CornerRadius="16" Padding="16,4,9,4"><StackPanel Name="historyRows"/></Border>
@@ -324,14 +403,17 @@
    <Path Name="homeGuardIcon" Data="M9,1 L17,4 V9 C17,14 13,18 9,20 C5,18 1,14 1,9 V4 Z M5.5,10 L8,12.5 L12.5,8"
     StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
    <TextBlock Name="homeGuardTitle" Grid.Column="1" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
-   <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/>
+   <sb:SymbolText Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/>
    <Border Name="homeGuardBadge" Grid.Column="2" Padding="11,0,8,0" Height="26" CornerRadius="13" Margin="0,0,19,0">
     <TextBlock Name="homeGuardProfile" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Padding="0,0,3,0"/>
    </Border>
    </Grid>
   </Button>
+  <Border Width="66" HorizontalAlignment="Right" Background="Transparent"/>
   <CheckBox Name="homeGuardOn" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
  </Grid>
+ <Grid Name="outputSources" Height="194" Margin="0,12,0,0" Visibility="Collapsed"/>
+ <StackPanel Name="outputPanel">
  <Grid Height="32" Margin="1,7,1,7">
   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
    <TextBlock Name="outputHeading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -348,9 +430,24 @@
   </ScrollViewer></StackPanel>
  </Border>
  </StackPanel>
+ </StackPanel>
 </StackPanel></ScrollViewer>
+<Border Name="mixToast" Grid.Row="1" Margin="0,70,0,0" Style="{StaticResource noticeCard}">
+ <DockPanel>
+  <Button DockPanel.Dock="Right" Name="mixDismiss" Style="{StaticResource dismissNotice}" Content="&#xE711;" VerticalAlignment="Center"/>
+  <Button DockPanel.Dock="Right" Name="showIssue" VerticalAlignment="Center" Margin="7,0,0,0" Height="30" Padding="9,0" FontSize="12" Foreground="{DynamicResource accent}" Background="{DynamicResource tint}"/>
+  <Border Name="mixBadge" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource muteFill}" VerticalAlignment="Center" Margin="0,0,10,0">
+   <sb:SymbolText Name="mixNoticeIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE7BA;" FontSize="15" Foreground="{DynamicResource warn}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+  </Border>
+  <StackPanel VerticalAlignment="Center">
+   <TextBlock Name="mixToastTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" TextTrimming="CharacterEllipsis"/>
+   <TextBlock Name="mixToastDetail" MaxHeight="18" Foreground="{DynamicResource sub}" Margin="0,1,0,0" FontSize="12" TextTrimming="CharacterEllipsis"/>
+  </StackPanel>
+ </DockPanel>
+</Border>
 <StackPanel Name="options" Grid.Row="1" Visibility="Collapsed" Margin="0,14,0,0">
- <Grid Height="36"><Button Name="back" HorizontalAlignment="Left" Style="{StaticResource ico}" Content="&#xE72B;"/><TextBlock Name="setTitle" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="44,0,0,0"/>
+ <Grid Height="36"><Button Name="back" HorizontalAlignment="Left" Style="{StaticResource ico}" Content="&#xE72B;"/><Button Name="stopLiveTest" HorizontalAlignment="Right" Height="30" Padding="12,0" Visibility="Collapsed" Background="{DynamicResource minusFill}" Foreground="{DynamicResource minusInk}"/>
+  <TextBlock Name="setTitle" IsHitTestVisible="False" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="44,0,0,0"/>
  </Grid>
  <Border Background="{DynamicResource card}" CornerRadius="13" Padding="3,0" Height="80" Margin="0,10,0,12">
   <Grid>
@@ -373,7 +470,7 @@
      </Style>
     </StackPanel.Resources>
     <UniformGrid Rows="1" Height="40">
-     <Button Name="appTab"/><Button Name="appearanceTab"/><Button Name="volumeTab"/><Button Name="soundTab"/><Button Name="micSettingsTab"/>
+     <Button Name="appTab"/><Button Name="recordingTab"/><Button Name="soundTab"/><Button Name="micSettingsTab"/>
     </UniformGrid>
     <UniformGrid Rows="1" Height="40">
      <Button Name="devicesTab"/><Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/>
@@ -381,28 +478,39 @@
    </StackPanel>
   </Grid>
  </Border>
+ <Border Name="shortcutMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
+  <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="foregroundMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
+ </Border>
  <ScrollViewer Name="settingsBody" Height="444" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+ <StackPanel.Resources>
+  <Style x:Key="settingsCard" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource card}"/>
+   <Setter Property="CornerRadius" Value="16"/>
+   <Setter Property="Padding" Value="16,8"/>
+   <Setter Property="Margin" Value="0,10,0,0"/>
+  </Style>
+ </StackPanel.Resources>
  <Grid Name="soundCards" Visibility="Collapsed" MinHeight="{Binding Height, ElementName=settingsBody}">
   <Grid.Resources>
    <Style x:Key="soundCard" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource card}"/>
     <Setter Property="CornerRadius" Value="16"/>
-    <Setter Property="Padding" Value="16,4"/>
+    <Setter Property="Padding" Value="16,14"/>
    </Style>
    <Style x:Key="soundDivider" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource edge}"/>
     <Setter Property="Height" Value="1"/>
-    <Setter Property="Margin" Value="0,2"/>
+    <Setter Property="Margin" Value="0,10"/>
    </Style>
    <Style x:Key="channelRow" TargetType="Grid">
-    <Setter Property="Height" Value="26"/>
+    <Setter Property="Height" Value="36"/>
    </Style>
   </Grid.Resources>
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
-   <RowDefinition Height="*" MinHeight="10"/>
+   <RowDefinition Height="*" MinHeight="14"/>
    <RowDefinition Height="Auto"/>
-   <RowDefinition Height="*" MinHeight="10"/>
+   <RowDefinition Height="*" MinHeight="14"/>
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
  <Border Name="guardPanel" Grid.Row="0" Style="{StaticResource soundCard}">
@@ -415,12 +523,14 @@
     <CheckBox Name="guardOn" HorizontalAlignment="Right" VerticalAlignment="Center"/>
    </Grid>
    <Border Style="{StaticResource soundDivider}"/>
-   <Grid Height="34">
+   <Grid Height="36">
     <TextBlock Name="guardLabel" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-    <Button Name="guardSelect" HorizontalAlignment="Right" Width="136" Padding="6,0" Height="32"/>
+    <Button Name="guardSelect" HorizontalAlignment="Right" Width="152" Padding="6,0" Height="36"/>
    </Grid>
-   <TextBlock Name="guardHint" Margin="0,2,0,0" Foreground="{DynamicResource sub}" FontSize="12"/>
-   <Grid Name="guardManual" Margin="0,2,0,0" Visibility="Collapsed"/>
+   <Grid Margin="0,8,0,0" MinHeight="32">
+    <TextBlock Name="guardHint" VerticalAlignment="Center" Foreground="{DynamicResource sub}" FontSize="12"/>
+    <Grid Name="guardManual" Visibility="Collapsed"/>
+   </Grid>
   </StackPanel>
  </Border>
  <Border Name="eqPanel" Grid.Row="2" Style="{StaticResource soundCard}">
@@ -432,20 +542,20 @@
     </StackPanel>
     <CheckBox Name="enhanceOn" HorizontalAlignment="Right" VerticalAlignment="Center"/>
    </Grid>
-   <StackPanel Name="eqDetails">
-   <Border Height="1" Background="{DynamicResource edge}" Margin="0,2"/>
-   <Grid Height="32">
-    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <StackPanel Name="eqDetails" Visibility="Collapsed">
+   <Border Style="{StaticResource soundDivider}"/>
+   <Grid Height="36">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="0.95*"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <TextBlock Name="presetLabel" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-    <Button Name="presetSelect" HorizontalAlignment="Right" Width="114" Margin="0,0,10,0" Padding="6,0" Height="32"/>
+    <Button Name="presetSelect" HorizontalAlignment="Right" Width="116" Margin="0,0,12,0" Padding="6,0" Height="36"/>
     <TextBlock Grid.Column="1" Name="outFxLabel" Margin="6,0,0,0" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-    <Button Grid.Column="1" Name="outFx" HorizontalAlignment="Right" Width="118" Padding="6,0" Height="32"/>
+    <Button Grid.Column="1" Name="outFx" HorizontalAlignment="Right" Width="132" Padding="6,0" Height="36"/>
    </Grid>
-   <Grid Height="27" Margin="0,2,0,0">
+   <Grid Height="28" Margin="0,12,0,6">
     <TextBlock Name="eqLabel" VerticalAlignment="Center" FontSize="13" FontWeight="Medium"/>
-    <Button Name="resetBands" HorizontalAlignment="Right" Padding="8,1" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" FontSize="12" Height="24"/>
+    <Button Name="resetBands" HorizontalAlignment="Right" Padding="8,1" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" FontSize="12" Height="28"/>
    </Grid>
-   <UniformGrid Name="bands" Rows="1" Height="82" Margin="-6,0"/>
+   <UniformGrid Name="bands" Rows="1" Margin="-6,0"/>
    </StackPanel>
   </StackPanel>
  </Border>
@@ -454,7 +564,7 @@
    <Grid Height="40">
     <StackPanel VerticalAlignment="Center" Margin="0,0,154,0">
      <StackPanel Orientation="Horizontal"><TextBlock Name="balanceTitle" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource accent}"/>
-    <Button Name="resetBalance" HorizontalAlignment="Left" Height="22" Margin="10,0,0,0" FontSize="12" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" Padding="4,0"/></StackPanel>
+    <Button Name="resetBalance" HorizontalAlignment="Left" Height="26" Margin="12,0,0,0" FontSize="12" Background="{DynamicResource chip}" Foreground="{DynamicResource accent}" Padding="8,0"/></StackPanel>
     <TextBlock Name="balanceDevice" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource sub}" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
     <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="{DynamicResource chip}" CornerRadius="11" Padding="3">
@@ -482,56 +592,56 @@
   </Border>
  </Grid>
  <StackPanel Name="devicePanel" Visibility="Collapsed">
-  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,5">
+  <Border Style="{StaticResource settingsCard}" Margin="0">
    <StackPanel>
-    <Grid Height="39">
+    <Grid Height="36">
      <TextBlock Name="profileTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource accent}" VerticalAlignment="Center"/>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
      <Button Name="pickDevice" Width="248" Height="36" Padding="8,0">
-      <Grid Width="228"><Grid Name="pickClip" Margin="3,0,20,0" ClipToBounds="True"><TextBlock Name="pickLabel" TextTrimming="CharacterEllipsis"/></Grid><TextBlock HorizontalAlignment="Right" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="11" Text="&#xE70D;"/></Grid>
+      <Grid Width="228"><Grid Name="pickClip" Margin="3,0,20,0" ClipToBounds="True"><TextBlock Name="pickLabel" TextTrimming="CharacterEllipsis"/></Grid><sb:SymbolText HorizontalAlignment="Right" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="11" Text="&#xE70D;"/></Grid>
      </Button>
      </StackPanel>
     </Grid>
-    <Grid Height="31">
+    <Grid Height="26">
      <TextBlock Name="pickStatus" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource sub}" VerticalAlignment="Center" Margin="0,0,109,0"/>
      <Button Name="useDevice" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Padding="9,4"/>
     </Grid>
     <StackPanel Name="profileRows"/>
-    <TextBlock Name="deviceLimitHint" FontSize="12" Foreground="{DynamicResource sub}" Margin="0,0,0,4"/>
+    <TextBlock Name="deviceLimitHint" FontSize="12" Foreground="{DynamicResource sub}" Margin="0,1,0,3"/>
     <Border Height="1" Background="{DynamicResource edge}"/>
-    <Grid Height="35"><TextBlock Name="shareProfileLabel" VerticalAlignment="Center" FontSize="13"/>
+    <Grid Height="32"><TextBlock Name="shareProfileLabel" VerticalAlignment="Center" FontSize="13"/>
      <CheckBox Name="shareProfile" HorizontalAlignment="Right" VerticalAlignment="Center"/>
     </Grid>
    </StackPanel>
   </Border>
-  <Border Background="{DynamicResource card}" CornerRadius="16" Padding="16,5" Margin="0,8,0,0">
+  <Border Style="{StaticResource settingsCard}">
    <StackPanel>
-    <Grid Height="24">
+    <Grid Height="21">
      <TextBlock Name="allTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource accent}" VerticalAlignment="Center"/>
     </Grid>
     <StackPanel Name="allRows"/>
    </StackPanel>
   </Border>
-  <Border Background="{DynamicResource card}" Padding="16,5" Margin="0,8,0,0" CornerRadius="15"><Grid>
+  <Border Style="{StaticResource settingsCard}"><Grid>
    <TextBlock Name="devicesCaption" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-    <Button Name="setupDevices" Height="32" FontSize="12" Padding="9,0"/>
-    <Button Name="manageOutputs" Height="32" FontSize="12" Padding="10,0" Margin="6,0,0,0" Foreground="{DynamicResource accent}" Background="{DynamicResource tint}"/>
+    <Button Name="setupDevices" Height="28" FontSize="12" Padding="9,0"/>
+    <Button Name="manageOutputs" Height="28" FontSize="12" Padding="10,0" Margin="6,0,0,0" Foreground="{DynamicResource accent}" Background="{DynamicResource tint}"/>
    </StackPanel>
   </Grid></Border>
  </StackPanel>
  <Border Name="micMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
   <UniformGrid Rows="1"><Button Name="micProcess" Padding="0" Margin="0,0,2,0"/><Button Name="micExtras" Padding="0" Margin="2,0,0,0"/></UniformGrid>
  </Border>
- <Border Name="shortcutMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
-  <UniformGrid Rows="1"><Button Name="keyboardMode" Padding="0" Margin="0,0,2,0"/><Button Name="foregroundMode" Padding="0" Margin="2,0"/><Button Name="mouseMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
- </Border>
  <Border Name="floatPreview" Background="{DynamicResource card}" Padding="0,10" Margin="0,0,0,10" CornerRadius="16" Visibility="Collapsed"/>
- <Border Name="standardPanel" Background="{DynamicResource card}" CornerRadius="16" Padding="16,4"><StackPanel Name="rows"/></Border>
- <Border Name="controlCard" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Margin="0,12,0,0" Padding="16,5">
-  <StackPanel><TextBlock Name="controlTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,4" Foreground="{DynamicResource accent}"/><StackPanel Name="controls"/></StackPanel>
+ <Border Name="floatMenu" Visibility="Collapsed" Background="{DynamicResource card}" Padding="4" CornerRadius="12" Height="42" Margin="0,0,0,10">
+  <UniformGrid Rows="1"><Button Name="floatGeneralMode" Padding="0" Margin="0,0,2,0"/><Button Name="floatButtonsMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
  </Border>
- <Border Name="updatesPanel" Visibility="Collapsed" Background="{DynamicResource card}" CornerRadius="16" Padding="16,5" Margin="0,8,0,0">
+ <Border Name="standardPanel" Style="{StaticResource settingsCard}" Margin="0"><StackPanel Name="rows"/></Border>
+ <Border Name="controlCard" Visibility="Collapsed" Style="{StaticResource settingsCard}">
+  <StackPanel><TextBlock Name="controlTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,1,0,3" Foreground="{DynamicResource accent}"/><StackPanel Name="controls"/></StackPanel>
+ </Border>
+ <Border Name="updatesPanel" Visibility="Collapsed" Style="{StaticResource settingsCard}">
   <Grid Height="32">
    <TextBlock Name="updatesTitle" FontSize="13" Margin="0,0,121,0" FontWeight="Medium" VerticalAlignment="Center"/>
    <Button Name="checkUpdates" Width="120" HorizontalAlignment="Right" Height="32" Padding="4,0" IsEnabled="False" Foreground="{DynamicResource sub}"/>
@@ -539,6 +649,7 @@
  </Border>
  <TextBlock Name="info" LineHeight="18" Margin="5,8,5,0" Foreground="{DynamicResource sub}" FontSize="12" TextWrapping="Wrap"/>
 </StackPanel></ScrollViewer>
+ <TextBlock Name="keyStatus" Visibility="Collapsed" Text="{Binding Text, ElementName=info}" Margin="5,10,5,0" Height="54" FontSize="12" Foreground="{DynamicResource sub}" TextWrapping="Wrap"/>
 </StackPanel>
 <Grid Name="management" Grid.Row="1" Visibility="Collapsed" Margin="0,15,0,0">
  <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="42"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -583,6 +694,19 @@
    </StackPanel>
   </Border>
  </Border>
+<Border Name="recordToast" MinHeight="52" Margin="21,68,21,0" Style="{StaticResource noticeCard}">
+ <DockPanel>
+  <Button DockPanel.Dock="Right" Name="recordDismiss" Style="{StaticResource dismissNotice}" Content="&#xE711;" VerticalAlignment="Center"/>
+
+  <Border Name="recordBadge" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource muteFill}" VerticalAlignment="Center" Margin="0,0,10,0">
+   <sb:SymbolText Name="recordNoticeIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE7BA;" FontSize="15" Foreground="{DynamicResource warn}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+  </Border>
+  <StackPanel VerticalAlignment="Center">
+   <TextBlock Name="recordToastTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" TextTrimming="CharacterEllipsis"/>
+   <TextBlock Name="recordMessage" Foreground="{DynamicResource sub}" Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
+  </StackPanel>
+ </DockPanel>
+</Border>
 </Grid></Window>
 
 

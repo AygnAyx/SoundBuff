@@ -14,6 +14,7 @@ partial class Ses {
  static LevelMeter meter;
  static void BindMeter(){
   meter=new LevelMeter();
+  UI<Grid>("homeBarHost").Children.Add(meter.bar);
   UI<Grid>("meterHost").Children.Add(meter);
   meter.IsVisibleChanged+=delegate{meter.Sync();};
   w.StateChanged+=delegate{meter.Sync();};
@@ -22,7 +23,7 @@ partial class Ses {
 
  // The endpoint supplies peak levels only. No audio buffers are read.
  sealed class LevelMeter:FrameworkElement {
-  const int Steps=15,ExtraSteps=5,SampleMs=32,FadeMs=500;
+  const int Steps=10,ExtraSteps=4,SampleMs=32,FadeMs=500;
   const double JitterSteps=.30;
   // One live endpoint peak. The side columns only shape the graphic.
   static readonly double[] shape={.34,.64,.50,.84,1,1,.84,.50,.64,.34};
@@ -38,8 +39,10 @@ partial class Ses {
   double ScaleHeight{get{return Steps+boost*ExtraSteps;}}
   internal int PeakHeight{get{return heights[Columns/2];}}
   readonly bool input;
+  internal readonly PeakBar bar;
   internal LevelMeter(bool microphone=false){
    input=microphone;
+   if(!input)bar=new PeakBar();
    timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
    timer.Tick+=delegate{ReadPeak();};
   }
@@ -52,9 +55,10 @@ partial class Ses {
   }
   internal void Sync(){
    Opacity=Math.Max(20,Math.Min(100,cfg.MeterOpacity))/100.0;
+   if(bar!=null)bar.Configure(cfg.HomeBar);
    if(testing)return;
-   string path=input?(micState==null||micState.Muted||micState.Level<=0?null:micState.Path):(Master.Muted||master<=0?null:deviceId);
-   if(!cfg.HomeMeter||!IsVisible||exiting||w.WindowState==WindowState.Minimized||
+   string path=input?(PanelInputSilent?null:PanelInput.Path):(Master.Muted||master<=0?null:deviceId);
+   if((!cfg.HomeMeter&&(input||!cfg.HomeBar))||!IsVisible||exiting||w.WindowState==WindowState.Minimized||
       cfg.Paused||String.IsNullOrEmpty(path)){Stop();return;}
    if(endpoint!=path){
     Stop();endpoint=path;
@@ -95,6 +99,8 @@ partial class Ses {
   }
   internal void Sample(float value){Sample(value,clock.ElapsedMilliseconds);}
   internal void Sample(float value,long nowMs){
+   if(bar!=null&&cfg.HomeBar)bar.SetPeak(value);
+   if(!cfg.HomeMeter)return;
    // Map only the latest reading (-48..0 dBFS) to the display.
    double next=value>0?Math.Max(0,1+20*Math.Log10(Math.Min(1,value))/48):0;
    frameMs=nowMs;
@@ -125,6 +131,7 @@ partial class Ses {
   }
   void Reset(){
    if(reader!=null){Marshal.ReleaseComObject(reader);reader=null;}
+   if(bar!=null)bar.SetPeak(0,true);
    level=0;
    fadeUntil=0;
    Array.Clear(previousHeights,0,Columns);
@@ -134,7 +141,7 @@ partial class Ses {
    timer.Stop();endpoint=null;Reset();
    timer.Interval=TimeSpan.FromMilliseconds(SampleMs);
   }
-  // Color belongs to the row. Peaks can extend above row 15 without moving
+  // Color belongs to the row. Peaks can extend above row 10 without moving
   // any of the normal rows or recoloring the blocks below them.
   static SolidColorBrush[] RowColors(params string[] colors){
    return Array.ConvertAll(colors,s=>{
@@ -143,13 +150,14 @@ partial class Ses {
    });
   }
   static readonly SolidColorBrush[] dark=RowColors(
-   "#438AFF","#349EFF","#29B7FF","#22D2E0","#1EDFA5",
-   "#27E57C","#65EA5A","#A7EA45","#D9E83A","#FFE33C",
-   "#FFC537","#FFA02F","#FF7531","#FF4937","#FF2034");
+   "#438AFF","#22D2E0","#1EDFA5",
+   "#65EA5A","#A7EA45","#FFE33C",
+   "#FFC537","#FFA02F","#FF4937","#FF2034");
   static readonly SolidColorBrush[] light=RowColors(
-   "#1255D6","#006FDB","#008CCF","#009DAE","#009979",
-   "#0A9F48","#4DA815","#8DAA00","#BDB000","#EAB600",
-   "#EE9200","#F27400","#F1450E","#EB291B","#E50020");
+   "#1255D6","#009DAE","#009979",
+   "#4DA815","#8DAA00","#EAB600",
+   "#EE9200","#F27400","#F1450E","#E50020");
+  double rowTop,blockHeight;
   void DrawBlocks(DrawingContext dc,double x,double width,double step,int start,int end,Brush empty,double opacity){
    if(start>=end)return;
    var palette=cfg.Light?light:dark;
@@ -157,8 +165,8 @@ partial class Ses {
    dc.PushOpacity(opacity);
    for(int j=start;j<end;j++){
     Brush brush=empty??palette[Math.Min(j,Steps-1)];
-    double y=ActualHeight-(j+1)*step;
-    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,step-Math.Min(2,step*.4)),2,2);
+    double y=rowTop+(Steps+ExtraSteps-1-j)*step;
+    dc.DrawRoundedRectangle(brush,null,new Rect(x,y,width,blockHeight),2,2);
    }
    dc.Pop();
   }
@@ -173,7 +181,15 @@ partial class Ses {
   protected override void OnRender(DrawingContext dc){
    const int rows=Steps+ExtraSteps;
    if(!cfg.HomeMeter||cfg.Paused||ActualWidth<Columns*5||ActualHeight<rows*3)return;
-   double width=(ActualWidth+4)/Columns,step=ActualHeight/rows;
+   double width=(ActualWidth+4)/Columns;
+   // Center equal pixel-height rows with clearance at both clipping edges.
+   var dpi=VisualTreeHelper.GetDpi(this);
+   double scale=dpi.DpiScaleY, pixels=Math.Floor(ActualHeight*scale);
+   double pitch=Math.Floor(pixels/rows);
+   double gap=Math.Max(2,Math.Round(Math.Min(2*scale,pitch*.4)));
+   double step=pitch/scale;
+   blockHeight=(pitch-gap)/scale;
+   rowTop=Math.Floor((pixels-rows*pitch+gap)/2)/scale;
    var empty=cfg.Light?Brushes.SlateGray:Brushes.LightSlateGray;
    for(int col=0;col<Columns;col++){
     int h=heights[col];

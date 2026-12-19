@@ -17,7 +17,7 @@
           <ControlTemplate TargetType="Button">
             <Grid>
               <Ellipse x:Name="disc" Fill="{TemplateBinding Background}"/>
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ContentPresenter UseLayoutRounding="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -40,14 +40,23 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid Background="Transparent">
-              <Border Name="circle" Background="{TemplateBinding Background}" CornerRadius="20" Margin="6,10" />
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border Name="circle" Background="{TemplateBinding Background}" CornerRadius="21" Width="42" Height="42">
+                <Border Name="tint" Background="White" CornerRadius="21" IsHitTestVisible="False" Opacity="0"/>
+              </Border>
+              <ContentPresenter UseLayoutRounding="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="circle" Property="Background" Value="{DynamicResource hover}"/>
-                <Setter TargetName="circle" Property="BorderBrush" Value="{DynamicResource accent}"/>
-                <Setter TargetName="circle" Property="BorderThickness" Value="1"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard><Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="tint" Storyboard.TargetProperty="Opacity" To="0.20" Duration="0:0:0.12"/>
+                  </Storyboard></BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard><Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="tint" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" FillBehavior="Stop"/>
+                  </Storyboard></BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="circle" Property="Opacity" Value=".56"/>
@@ -70,22 +79,24 @@
         <ColumnDefinition Width="50"/>
       </Grid.ColumnDefinitions>
       <Button Name="less" AutomationProperties.Name="10 puan azalt">
-        <Path Data="M 0,0 L 14,0" Stroke="{DynamicResource ink}" StrokeThickness="2.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None"/>
+        <Path Width="20" Height="20" Data="M 2,10 H 18" Stroke="{DynamicResource ink}" StrokeThickness="2.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None"/>
       </Button>
-      <Button Name="expand" Grid.Column="1" AutomationProperties.Name="SoundBuff penceresini aç">
+      <Button Name="expand" Grid.Column="1" FontSize="20" AutomationProperties.Name="SoundBuff penceresini aç">
         <Button.Template><ControlTemplate TargetType="Button">
           <Border Background="Transparent">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-              <TextBlock Name="reading" Text="{TemplateBinding Content}" Foreground="{DynamicResource ink}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="24" LineStackingStrategy="BlockLineHeight"/>
+              <TextBlock Name="reading" Text="{TemplateBinding Content}" Foreground="{DynamicResource ink}" FontSize="{TemplateBinding FontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="24" LineStackingStrategy="BlockLineHeight"/>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
                 <Viewbox Width="16" Height="16" UseLayoutRounding="False">
                   <Canvas Width="52" Height="52">
-                    <Path Canvas.Left="-6" Canvas.Top="-6" Data="{StaticResource soundMark}" Stroke="{TemplateBinding Foreground}"
+                    <Path Canvas.Left="-6" Canvas.Top="-5" Data="{StaticResource soundMark}" Stroke="{TemplateBinding Foreground}"
                           StrokeThickness="6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                    <Path Canvas.Left="-6" Canvas.Top="-6" Data="{StaticResource soundMarkSlots}" Fill="{DynamicResource card}"/>
+                    <Path Canvas.Left="-6" Canvas.Top="-5" Data="{StaticResource soundMarkSlots}" Fill="{DynamicResource card}"/>
                   </Canvas>
                 </Viewbox>
-                <TextBlock Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" Margin="6,0,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"/>
+                <Grid Name="labelClip" ClipToBounds="True" Margin="5,0,0,0">
+                 <TextBlock Name="labelText" Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"/>
+                </Grid>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -95,13 +106,7 @@
         </ControlTemplate></Button.Template>
       </Button>
       <Button Name="more" Grid.Column="2" AutomationProperties.Name="10 puan artır" Background="{DynamicResource accent}">
-        <Button.Style>
-          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Foreground" Value="{DynamicResource onAccent}"/>
-            <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource ink}"/></Trigger></Style.Triggers>
-          </Style>
-        </Button.Style>
-        <Path Data="M 0,7 L 14,7 M 7,0 L 7,14" Stroke="{Binding Foreground,ElementName=more}" StrokeThickness="2.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Width="20" Height="20" Data="M 2,10 H 18 M 10,2 V 18" Stroke="{DynamicResource onAccent}" StrokeThickness="2.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
       </Button>
       <Button Name="leftMini" Grid.ColumnSpan="2" Style="{StaticResource mini}" HorizontalAlignment="Left" Margin="32,2,0,0"/>
       <Button Name="rightMini" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource mini}" HorizontalAlignment="Right" Margin="0,2,32,0"/>

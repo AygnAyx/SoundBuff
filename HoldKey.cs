@@ -15,14 +15,14 @@ partial class Ses {
  static Shortcut HoldBinding{get{return registered.Values.FirstOrDefault(s=>s.Action=="holdMic");}}
  static bool TalkArmed{get{return cfg.HoldMode==1&&!cfg.Paused&&HoldBinding!=null;}}
  static string HoldName(int mode){
-  return mode==1?T("Bas-konuş","Push-to-talk"):mode==2?T("Bas-sustur","Push-to-mute"):T("Kapalı","Off");
+  return mode==2?T("Bas-sustur","Push-to-mute"):T("Bas-konuş","Push-to-talk");
  }
  static void SetHoldMode(int mode){
+  if(mode!=1&&mode!=2)return;
   ReleaseHold();cfg.HoldMode=mode;
   var binding=cfg.Hotkeys.Find(s=>s.Action=="holdMic");
   var id=registered.FirstOrDefault(x=>x.Value.Action=="holdMic").Key;
-  if(mode==0)ReleaseShortcut(id);
-  else if(binding!=null&&id==0)RegisterShortcut(binding);
+  if(binding!=null&&id==0)RegisterShortcut(binding);
   PollHoldAndButton();
  }
  static bool IsHeld(Shortcut key){

@@ -75,7 +75,7 @@ partial class Ses {
 
  static string NoPreference{get{return T("Öncelik yok","No preference");}}
  static Button preferredButton;
- static TextBlock preferredLabel,preferredState;
+ static TextBlock preferredLabel;
  static void PreferredRow(){
   preferredButton=new Button{Width=208,Height=32,Padding=new Thickness(9,0,9,0)};
   var grid=new Grid{Width=190};
@@ -88,9 +88,6 @@ partial class Ses {
   Marquee(preferredButton,clip,preferredLabel);
   preferredButton.Click+=delegate{Discover();DevicePicker(true);};
   Row(T("Öncelikli çıkış","Preferred output"),preferredButton);
-  preferredState=new TextBlock{FontSize=12,Foreground=BrushOf("sub"),Margin=new Thickness(0,0,0,6),
-   TextTrimming=TextTrimming.CharacterEllipsis};
-  UI<StackPanel>("rows").Children.Add(preferredState);
   PaintPreferred();
  }
  static void PaintPreferred(){
@@ -100,8 +97,8 @@ partial class Ses {
   string label=selected==null?NoPreference:CompactDeviceName(selected);
   preferredLabel.Text=label;
   string state=selected!=null&&!selected.Online?T("Varsayılan bağlı değil  ·  ","Default disconnected  ·  "):"";
-  preferredState.Text=state+(Selected!=null&&Selected.Online?T(current+" kullanımda","Using "+current):current);
-  preferredState.ToolTip=preferredState.Text;
-  AutomationProperties.SetName(preferredButton,T("Öncelikli çıkış","Preferred output")+" · "+label+" · "+preferredState.Text);
+  string status=state+(Selected!=null&&Selected.Online?T(current+" kullanımda","Using "+current):current);
+  preferredButton.ToolTip=status;
+  AutomationProperties.SetName(preferredButton,T("Öncelikli çıkış","Preferred output")+" · "+label+" · "+status);
  }
 }

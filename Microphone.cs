@@ -80,7 +80,7 @@ partial class Ses {
   return source!=null&&Cable(source,true)==null&&!Regex.IsMatch(source.Name,"Stereo Mix|Stereo Karışımı|What U Hear",RegexOptions.IgnoreCase);
  }
  static bool Eligible(SoundSession app){
-  return cfg.VirtualMic&&!cfg.Paused&&SourceAllowed()&&app!=null&&!String.IsNullOrEmpty(app.Key)&&app.Key!="system"&&
+  return cfg.VirtualMic&&!cfg.Paused&&SourceAllowed()&&app!=null&&!String.IsNullOrEmpty(app.Key)&&app.Key!="system"&&!IsAppPassive(app.Key)&&
    cables.ContainsKey(app.Output)&&cables[app.Output]!=ActiveKey&&
    !listeners.Any(s=>s.Output==app.Output&&s.Key!=app.Key||s.Key==app.Key&&s.Output!=app.Output);
  }
@@ -92,6 +92,7 @@ partial class Ses {
  static void StopPreview(){
   if(previewMic!=null)previewMic.Dispose();
   previewMic=null;
+  if(w!=null)Btn("stopLiveTest").Visibility=Visibility.Collapsed;
  }
  static void StopFeeds(){
   foreach(var stream in feeds.Values)stream.Dispose();
@@ -126,17 +127,37 @@ partial class Ses {
   }
   foreach(var slot in feeds.Keys.Except(keep).ToArray()){feeds[slot].Dispose();feeds.Remove(slot);}
  }
+ static bool micBlocked;
+ static bool MicAccessBlocked(){
+  if(testing)return false;
+  const string path=@"\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+  foreach(string key in new[]{"HKEY_LOCAL_MACHINE"+path,"HKEY_CURRENT_USER"+path,"HKEY_CURRENT_USER"+path+@"\NonPackaged"}){
+   try{
+    if(String.Equals(Microsoft.Win32.Registry.GetValue(key,"Value",null) as string,"Deny",StringComparison.OrdinalIgnoreCase))return true;
+   }catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}catch(System.IO.IOException){}
+  }
+  return false;
+ }
+ static void OpenMicPrivacy(){
+  if(testing)return;
+  try{
+   System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:privacy-microphone"){UseShellExecute=true});
+  }catch(Exception){
+   MessageBox.Show(w,T("Windows Ayarları → Gizlilik → Mikrofon bölümünü aç.","Open Windows Settings → Privacy → Microphone."),"SoundBuff");
+  }
+ }
  static void PollMic(bool refresh=false){
   if(exiting)return;
   if(!testing){
    if(LockMute){EnforceLock();return;}
    PollHoldAndButton();
-   if(!micTab&&(!cfg.VirtualMic||cfg.Paused||cfg.MicLevels.Count==0)){
+   if(!refresh&&!micTab&&!RecordingMic&&appEditor==null&&(!cfg.VirtualMic||cfg.Paused||cfg.MicLevels.Count==0)){
     if(feeds.Count>0)StopFeeds();
     return;
    }
    try{
     if(refresh||DateTime.UtcNow>=nextMicScan){
+     micBlocked=MicAccessBlocked();
      ScanInputs();nextMicScan=DateTime.UtcNow.AddSeconds(2);
     }
     if(refresh||!inputUnavailable||DateTime.UtcNow>=missingUntil){
@@ -148,44 +169,56 @@ partial class Ses {
     }
     ReadListeners();
    }catch{micState=null;listeners.Clear();}
+   if(RecordingMic){
+    take.Input=micState!=null&&micState.Path==take.Device?micState:RecordingInput(take.Device);
+    take.Silent=PanelInputSilent;
+    if(take.Input!=null)take.Options=InputEffects(take.Input);
+   }
    if(previewMic!=null){
     if(previewMic.Failed)micError=T("Test başarısız. Mikrofon izinlerini ve çıkışı kontrol et.","Test failed. Check microphone access and output.");
-    if(previewMic.Finished||micState==null||micState.Level==0||previewMic.Input!=micState.Path||micState.Muted||cfg.Paused||!micTab||Master.Muted||previewOutput!=deviceId)StopPreview();
+    if(micBlocked||!w.IsVisible||w.WindowState==WindowState.Minimized||master<=0||previewMic.Finished||micState==null||micState.Level==0||previewMic.Input!=micState.Path||micState.Muted||cfg.Paused||!micTab||Master.Muted||previewOutput!=deviceId)StopPreview();
+    else previewMic.Renew(MonitorGain());
    }
    SyncFeeds();
   }
   if(micTab)DrawMic();
  }
  static void ChangeMic(int value,bool toggle=false){
-  if(micState==null||cfg.Paused||paintingMic||LockMute||toggle&&(TalkArmed||holding!=null))return;
+  var state=PanelInput;
+  if(state==null||cfg.Paused||paintingMic||LockMute||toggle&&(TalkArmed||holding!=null))return;
   micError=null;
   try{
    int system=Math.Min(100,value);
-   if(!testing&&system==100&&micState.Level==100)system=-1;
-   if(testing){if(toggle)micState.Muted=!micState.Muted;else micState.Level=system;}
-   else micState=Master.Input(micState.Path,system,toggle);
+   if(!testing&&system==100&&state.Level==100)system=-1;
+   if(testing){if(toggle)state.Muted=!state.Muted;else state.Level=system;}
+   else{
+    state=Master.Input(state.Path,system,toggle);
+    if(RecordingMic)take.Input=state;
+    if(!RecordingMic||micState!=null&&micState.Path==state.Path)micState=state;
+   }
    if(!toggle){
-    int extra=cfg.MicBoost&&micState.Level==100?Math.Max(100,Math.Min(value,1000)):100;
-    if(extra!=cfg.MicExtra||extra>100&&cfg.BoostInput!=micState.Path){
-     cfg.MicExtra=extra;cfg.BoostInput=extra>100?micState.Path:"";
+    int extra=cfg.MicBoost&&state.Level==100?Math.Max(100,Math.Min(value,1000)):100;
+    if(extra!=cfg.MicExtra||extra>100&&cfg.BoostInput!=state.Path){
+     cfg.MicExtra=extra;cfg.BoostInput=extra>100?state.Path:"";
      mixDirty=true;mixSave.Stop();mixSave.Start();UpdateVoice();
     }
    }
-   if(toggle)MicFeedback(micState.Muted);
-   if(micState.Muted||micState.Level==0)StopPreview();
+   if(toggle)MicFeedback(state.Muted);
+   if(state.Muted||state.Level==0)StopPreview();
    SyncFeeds();
   }catch{micError=T("Mikrofon ayarlanamadı.","Cannot adjust this input.");}
   DrawMic();
  }
  static string previewOutput;
+ static float MonitorGain(){return .35f/Math.Max(1,Level/100f);}
  static void TestMic(){
   if(previewMic!=null){StopPreview();DrawMic();return;}
   if(testing||cfg.Paused||micState==null||micState.Muted||micState.Level==0||Master.Muted||String.IsNullOrEmpty(ActiveKey))return;
   PollMic(true);
-  if(micState==null||micState.Muted||micState.Level==0)return;
+  if(micBlocked||master<=0||micState==null||micState.Muted||micState.Level==0)return;
   micError=null;previewOutput=deviceId;
   // Compensate for SoundBuff's output boost without writing Windows volume.
-  previewMic=new MicStream(micState.Path,ActiveKey,.8f/Math.Max(1,Level/100f),true,Effects());
+  previewMic=new MicStream(micState.Path,ActiveKey,MonitorGain(),true,Effects());
   DrawMic();
  }
  static void ToggleAppMic(string key){
@@ -204,12 +237,19 @@ partial class Ses {
 
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
  static string ForegroundApp(){
+  var app=ForegroundSession();return app==null?null:app.Key;
+ }
+ static SoundSession ForegroundSession(){
   uint pid;GetWindowThreadProcessId(GetForegroundWindow(),out pid);
   if(pid==0)return null;
   using(var own=System.Diagnostics.Process.GetCurrentProcess())if(pid==own.Id)return null;
-  var app=new SoundSession();SessionAudio.IdentifyProcess(app,pid);return app.Key;
+  var app=new SoundSession();SessionAudio.IdentifyProcess(app,pid);
+  if(String.IsNullOrEmpty(app.Key))return null;
+  app.Name=System.IO.Path.GetFileNameWithoutExtension(app.Path);
+  return app;
  }
  static void AppShortcut(string action,string key){
+  if(IsAppPassive(key))return;
   if(String.IsNullOrEmpty(key)||cfg.Paused){NotifyKey(T("Öndeki uygulamaya erişilemedi.","Active application unavailable."));return;}
   if(action=="appMic"){ToggleAppMic(key);return;}
   PollMixer(allApps:true);
@@ -223,7 +263,8 @@ partial class Ses {
    string scope=ScopeFor(s.Output);
    var prior=cfg.AppLevels.Find(r=>r.Key==key&&r.Output==scope);
    bool toggle=action=="appMute";
-   int cap=MixLimit(s.Output);
+   if(prior!=null&&prior.Passive)continue;
+   int cap=Math.Min(MixLimit(s.Output),AppCap(key));
    int n=toggle?(prior==null?s.Level:prior.Level):Math.Max(0,Math.Min(cap,s.Level+(action=="appUp"?cfg.Step:-cfg.Step)));
    bool silent=toggle?mute:s.Muted;
    if(!silent&&cfg.Warn&&Math.Min(n,cap)>200&&(toggle||n>s.Level)&&!mixWarnings.Contains(s.Output+key)){

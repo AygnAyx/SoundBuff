@@ -28,6 +28,8 @@ partial class Ses {
  static string MiniSymbol(MiniAction action){
   switch(action){
    case MiniAction.Microphone:return micState!=null&&micState.Muted?"\uEC54":"\uE720";
+   case MiniAction.RecordOutput:return "\uE7C8";
+   case MiniAction.RecordMic:return "\uE720";
    case MiniAction.Device:return "\uE7F5";
    case MiniAction.Settings:return "\uE713";
    case MiniAction.Pin:return "\uE718";
@@ -47,6 +49,14 @@ partial class Ses {
   // Scale the visible outline, excluding the icon font's varying side bearings.
   var glyph=new FormattedText(live?MiniSymbol(action):ChoiceSymbol(action),inv,FlowDirection.LeftToRight,
    new Typeface("Segoe MDL2 Assets"),64,Brushes.Black,VisualTreeHelper.GetDpi(w).PixelsPerDip).BuildGeometry(new Point());
+  if(action==MiniAction.RecordMic||action==MiniAction.RecordOutput){
+   if(live&&take!=null&&take.Mic==(action==MiniAction.RecordMic))
+    glyph=new RectangleGeometry(new Rect(0,0,15,15),2,2);
+   else if(action==MiniAction.RecordMic){
+    var b=glyph.Bounds;
+    glyph=new GeometryGroup{FillRule=FillRule.Nonzero,Children={glyph,new EllipseGeometry(new Point(b.Right+4,b.Top+7),8,8)}};
+   }
+  }
   var matrix=Matrix.Identity;
   matrix.Rotate(MiniAngle(action));
   glyph.Transform=new MatrixTransform(matrix);
@@ -83,8 +93,9 @@ partial class Ses {
    var body=new Grid();body.Children.Add(mixList);body.Children.Add(mixEmpty);
    mixScroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
     HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=body,Focusable=false};
+   var layers=new Grid();layers.Children.Add(mixScroll);
    var frame=new Border{BorderThickness=new Thickness(1),Padding=new Thickness(8,4,8,4),
-    CornerRadius=new CornerRadius(14),Child=mixScroll};
+    CornerRadius=new CornerRadius(14),Child=layers};
    frame.SetResourceReference(Border.BackgroundProperty,"card");
    frame.SetResourceReference(Border.BorderBrushProperty,"edge");
    mixEmpty.SetResourceReference(TextBlock.ForegroundProperty,"sub");
@@ -137,7 +148,7 @@ partial class Ses {
   internal void RenderMixer(List<SoundSession> sessions,bool failed){
    if(!MixerOpen||mixWin.IsMouseCaptureWithin)return;
    var devices=MixOutputs();
-   var live=sessions.Where(s=>s.Playing&&!s.Failed&&!s.Pending&&s.Key!="system"&&devices.Any(e=>e.Id==s.Output))
+   var live=sessions.Where(s=>s.Playing&&!(s.Copied&&s.Failed)&&!s.Pending&&s.Key!="system"&&devices.Any(e=>e.Id==s.Output))
     .GroupBy(s=>RowId(s.Output,s.Key)).Select(g=>g.First())
     .OrderBy(s=>devices.FindIndex(e=>e.Id==s.Output)).ThenBy(s=>s.Name).ToList();
    bool identify=live.Any(s=>s.Output!=ActiveKey);

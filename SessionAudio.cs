@@ -34,9 +34,23 @@ interface SessionVolume {
 }
 
 public class AppLevel {
+ // A ceiling without an endpoint volume. This cannot match a Windows device ID.
+ internal const string LimitOnly="@limit";
  public string Output,Key,Name;
  public int Level;
+ [System.ComponentModel.DefaultValue(1000)] public int Limit=1000;
+ [System.ComponentModel.DefaultValue(false)] public bool Passive;
+ [System.ComponentModel.DefaultValue(false)] public bool Linked;
  public bool? Muted;
+ internal int Cap{get{return Math.Max(0,Math.Min(1000,Limit));}}
+ internal int Target{get{return Math.Max(0,Math.Min(Cap,Level));}}
+ // Level and mute belong to an output. The ceiling follows the app, even
+ // when older preferences contain a different limit on each endpoint.
+ internal static int Ceiling(List<AppLevel> levels,string key){
+  int cap=1000;
+  foreach(var r in levels)if(r.Limit<cap&&r.Key==key&&!r.Passive)cap=r.Cap;
+  return cap;
+ }
 }
 public class SoundSession {
  public string Output,Key,Name,Path,Instance;
@@ -46,6 +60,8 @@ public class SoundSession {
  internal float Raw;
  internal IAudioMeterInformation Meter;
  internal Action<float> Write;
+ internal Func<float> ReadLevel;
+ internal Func<bool> ReadMute;
  internal Action<bool> Silence;
 }
 
@@ -133,10 +149,17 @@ public sealed class SessionAudio {
  }
  sealed class State{
   internal AppLevel Rule;
-  internal int SavedLevel;
+  internal int Cap,RetryDelay;
+  internal DateTime RetryAfter;
   internal float Raw;
-  internal double Wanted;
+  internal bool External,Failed;
  }
+ readonly HashSet<string> releaseOnce=new HashSet<string>();
+ internal void ReleaseOnce(IEnumerable<SoundSession> sessions,string key){
+  releaseOnce.Clear();
+  foreach(var s in sessions)if(s.Key==key&&!s.Copied&&!String.IsNullOrEmpty(s.Instance))releaseOnce.Add(s.Instance);
+ }
+ internal void EndRelease(){releaseOnce.Clear();}
  readonly Dictionary<string,State> applied=new Dictionary<string,State>();
  readonly List<SoundSession> metered=new List<SoundSession>();
  internal void ReleaseMeters(){
@@ -151,26 +174,66 @@ public sealed class SessionAudio {
   var rule=levels.Find(x=>x.Key==item.Key&&x.Output==(shared?"*":item.Output));
   item.Failed=false;
   item.Level=(int)Math.Round(item.Raw*general);
-  if(rule==null){applied.Remove(item.Instance);return;}
+  int cap=AppLevel.Ceiling(levels,item.Key);
+  if(rule==null&&cap==1000||rule!=null&&rule.Passive){
+   applied.Remove(item.Instance);
+   // Normalize the current sessions once. Never raise the endpoint itself or
+   // undo mute, and leave subsequent changes to the app and Windows.
+   if(releaseOnce.Remove(item.Instance)&&general>0){
+    float unity=Math.Min(1,100f/general);
+    try{
+     if(Math.Abs(unity-item.Raw)>.000001){
+      item.Write(unity);item.Raw=item.ReadLevel==null?unity:item.ReadLevel();
+      item.Failed=Math.Abs(item.Raw-unity)>.001;
+     }
+    }catch{item.Failed=true;}
+    item.Level=(int)Math.Round(item.Raw*general);
+   }
+   return;
+  }
+  // On a new endpoint only attenuate if needed. Never import another
+  // device's volume or mute, or raise a quieter Windows session.
+  double wanted=rule==null?Math.Min(cap,item.Raw*general):Math.Min(cap,rule.Target);
+  bool? mute=rule==null?(bool?)null:rule.Muted;
   State prev;
-  bool known=applied.TryGetValue(item.Instance,out prev)&&prev.Rule==rule;
-  double wanted=known&&prev.SavedLevel==rule.Level?prev.Wanted:Math.Max(0,Math.Min(1000,rule.Level));
-  if(known&&general>0&&Math.Abs(item.Raw-prev.Raw)>.00001)wanted=item.Raw*general;
+  bool known=applied.TryGetValue(item.Instance,out prev)&&prev.Rule==rule&&prev.Cap==cap;
+  bool exceeds=general>cap&&item.Raw*general>cap+.01;
+  if(known&&prev.Failed){
+   // A refused write must not be retried on every poll. A new user
+   // edit replaces the rule. A delayed Windows acknowledgement also clears it.
+   item.Failed=general>0&&Math.Abs(item.Raw-Math.Min(1,wanted/general))>.001||
+    mute.HasValue&&mute.Value!=item.Muted;
+   // A transient failure on a newly moved stream must not leave a
+   // volume above its ceiling. Retry only attenuation, with backoff.
+   if(item.Failed&&(!exceeds||DateTime.UtcNow<prev.RetryAfter))return;
+   item.Failed=false;
+   prev.Raw=item.Raw;prev.Failed=false;
+  }
+  // An external volume edit belongs to this session. Preserve its ratio as
+  // the output changes. Editing the app slider replaces the rule in PutLevel.
+  bool external=known&&(prev.External||Math.Abs(item.Raw-prev.Raw)>.00001);
+  // External mixer edits still belong to the app, subject to an explicit ceiling.
   try{
-   if(!known&&rule.Muted==true&&!item.Muted){item.Silence(true);item.Muted=true;}
-   if(general>0){
+   if(!known&&mute==true&&!item.Muted){item.Silence(true);item.Muted=item.ReadMute==null||item.ReadMute();item.Failed=!item.Muted;}
+   if(general>0&&(!external||exceeds)){
     // While preparing a master increase, do not attenuate a session at the old ceiling.
     bool follows=beforeRaise>0&&wanted==beforeRaise&&item.Raw>=.99999f;
-    float scalar=follows?1:(float)Math.Min(1,wanted/general);
-    if(Math.Abs(scalar-item.Raw)>.000001){item.Write(scalar);item.Raw=scalar;}
+    float scalar=(float)Math.Min(1,(external||follows?cap:wanted)/general);
+    if(Math.Abs(scalar-item.Raw)>.000001){
+     item.Write(scalar);
+     item.Raw=item.ReadLevel==null?scalar:item.ReadLevel();
+     item.Failed|=Math.Abs(item.Raw-scalar)>.001;
+    }
    }
-   if(!known&&rule.Muted==false&&item.Muted){item.Silence(false);item.Muted=false;}
-   applied[item.Instance]=new State{Rule=rule,SavedLevel=rule.Level,Wanted=wanted,Raw=item.Raw};
-  }catch{item.Failed=true;applied.Remove(item.Instance);}
+   if(!known&&mute==false&&item.Muted){item.Silence(false);item.Muted=item.ReadMute!=null&&item.ReadMute();item.Failed|=item.Muted;}
+  }catch{item.Failed=true;}
+  int delay=item.Failed?(known?Math.Min(5000,Math.Max(400,prev.RetryDelay*2)):400):0;
+  applied[item.Instance]=new State{Rule=rule,Cap=cap,External=external,Raw=item.Raw,Failed=item.Failed,
+   RetryDelay=delay,RetryAfter=delay==0?DateTime.MinValue:DateTime.UtcNow.AddMilliseconds(delay)};
   item.Level=(int)Math.Round(item.Raw*general);
  }
  internal List<SoundSession> Read(string[] outputs,List<AppLevel> rules,bool shared,List<string> errors,Func<string,int> getGeneral,
-  Dictionary<string,int> rising,bool monitor=false){
+  Dictionary<string,int> rising,bool monitor=false,Action<string> audible=null){
   if(monitor)ReleaseMeters();
   var result=new List<SoundSession>();
   foreach(string output in outputs){
@@ -194,11 +257,19 @@ public sealed class SessionAudio {
       control.GetInstance(out item.Instance);
       item.Instance=output+"/"+item.Instance;
       volume.GetMasterVolume(out item.Raw);volume.GetMute(out item.Muted);
+      item.ReadLevel=delegate{float value;volume.GetMasterVolume(out value);return value;};
+      item.ReadMute=delegate{bool value;volume.GetMute(out value);return value;};
       item.Write=n=>{Guid ctx=Guid.Empty;volume.SetMasterVolume(n,ref ctx);};
       item.Silence=on=>{Guid ctx=Guid.Empty;volume.SetMute(on,ref ctx);};
       Balance(item,rules,shared,general,beforeRaise);
-      item.Write=null;item.Silence=null;
+      item.Write=null;item.Silence=null;item.ReadLevel=null;item.ReadMute=null;
       result.Add(item);
+      if(audible!=null&&item.Playing&&!item.Muted){
+       try{
+        var meter=raw as IAudioMeterInformation;
+        if(meter!=null){float peak;meter.GetPeakValue(out peak);if(peak>.001f)audible(item.Key);}
+       }catch(COMException){}
+      }
       // The session and its meter share a COM wrapper. Transfer ownership
       // to the meter list until the next enumeration or the mixer closes.
       if(monitor&&item.Playing){

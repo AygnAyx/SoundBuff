@@ -48,7 +48,9 @@ partial class Ses {
    w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send,new Action(delegate{OnLock(locked);}));
  }
  static void OnLock(bool locked){
-  sessionLocked=locked;
+  sessionLocked=locked;UpdateIndicator();
+  if(locked&&take!=null)StopRecording();
+  if(!locked)DrawRecording();
   if(!locked||!cfg.MicLock||exiting)return;
   lock(holdLock){
    // Releasing push-to-mute after a lock must not reopen the mic.

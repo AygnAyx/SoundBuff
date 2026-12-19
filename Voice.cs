@@ -94,7 +94,7 @@ internal static class SpeechEngine {
 }
 
 internal sealed class VoiceOptions {
- internal int Suppression,GateDb,Ceiling,Effect;
+ internal int Suppression,GateDb,Ceiling,Effect,EffectMix=100;
  internal int[] Bands;
  internal bool Agc,Compressor;
  internal string Reference;

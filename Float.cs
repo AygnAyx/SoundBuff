@@ -40,15 +40,28 @@ partial class Ses {
     previewLess=(Button)sample.FindName("less");previewMore=(Button)sample.FindName("more");
     sample.Content=null;
     body.Resources=sample.Resources;body.Width=200;body.Height=60;
-    body.HorizontalAlignment=HorizontalAlignment.Center;body.IsHitTestVisible=false;
+    body.HorizontalAlignment=HorizontalAlignment.Center;
+    previewLess.IsHitTestVisible=previewRead.IsHitTestVisible=previewMore.IsHitTestVisible=false;
+    previewLeft.Click+=delegate{EditPreviewButton(true);};
+    previewRight.Click+=delegate{EditPreviewButton(false);};
+    previewLeft.Focusable=previewRight.Focusable=true;
     host.Child=body;sample.Close();
    }
    ((Border)host.Child).Resources["card"]=BrushOf("bg");
-   MiniButton(previewLeft,cfg.LeftAction);MiniButton(previewRight,cfg.RightAction);
-   previewRead.Content=expand.Content;previewRead.Tag=expand.Tag;previewRead.Foreground=expand.Foreground;
+   PreviewButton(previewLeft,cfg.LeftAction,T("Sol düğme","Left button"));
+   PreviewButton(previewRight,cfg.RightAction,T("Sağ düğme","Right button"));
+   previewRead.FontSize=expand.FontSize;previewRead.Content=expand.Content;SourceLabel(previewRead,(string)expand.Tag);previewRead.Foreground=expand.Foreground;
    previewLess.Visibility=previewMore.Visibility=less.Visibility;
    previewLess.IsEnabled=less.IsEnabled;previewMore.IsEnabled=more.IsEnabled;
    Grid.SetColumn(previewRead,Grid.GetColumn(expand));Grid.SetColumnSpan(previewRead,Grid.GetColumnSpan(expand));
+  }
+  void PreviewButton(Button button,MiniAction action,string label){
+   MiniButton(button,action);
+   // The preview edits the assignment even if the live command is unavailable.
+   button.IsEnabled=true;
+   string hint=label+" · "+ActionLabel(action)+T(" · Görevi değiştir"," · Change action");
+   button.ToolTip=hint;
+   System.Windows.Automation.AutomationProperties.SetName(button,hint);
   }
   internal FloatingPanel(){
    using(var s=typeof(Ses).Assembly.GetManifestResourceStream("float.xaml"))
@@ -161,7 +174,7 @@ partial class Ses {
     case MiniTarget.Mixer:Page(false);ShowApps(true);break;
     case MiniTarget.Devices:DeviceSettings(ActiveKey);break;
     case MiniTarget.Sound:SoundPage(null);break;
-    case MiniTarget.Floating:section=Section.Floating;Page(true);break;
+    case MiniTarget.Floating:miniButtons=false;section=Section.Floating;Page(true);break;
     case MiniTarget.Settings:section=Section.App;Page(true);break;
    }
   }
@@ -172,6 +185,8 @@ partial class Ses {
     case MiniAction.Pin:cfg.Manual=!cfg.Manual;break;
     case MiniAction.Mute:ToggleMute();return;
     case MiniAction.Microphone:RunShortcut("microphone");Update();return;
+    case MiniAction.RecordOutput:RunShortcut("recordOutput");return;
+    case MiniAction.RecordMic:RunShortcut("recordMic");return;
     case MiniAction.Device:
     case MiniAction.Mixer:ToggleFlyout(action);return;
     case MiniAction.Pause:TogglePower();return;
@@ -180,13 +195,15 @@ partial class Ses {
     default:return;
    }
    Persist();Update();
-   if(showFloatPreview&&UI<StackPanel>("options").IsVisible)Rows();
+   if(floatingTab&&UI<StackPanel>("options").IsVisible)Rows();
   }
   void MiniButton(Button button,MiniAction action){
    bool hidden=cfg.Paused||action==MiniAction.None;
    button.Visibility=hidden?Visibility.Collapsed:Visibility.Visible;
    if(hidden)return;
-   string key=action.ToString()+MiniSymbol(action)+MiniAngle(action);
+   bool recorder=action==MiniAction.RecordOutput||action==MiniAction.RecordMic;
+   bool active=recorder&&take!=null&&take.Mic==(action==MiniAction.RecordMic);
+   string key=action.ToString()+MiniSymbol(action)+MiniAngle(action)+(active?"stop":"");
    if(!key.Equals(button.Tag)){
     button.Tag=key;
     button.Content=ActionGlyph(action,true);
@@ -195,6 +212,12 @@ partial class Ses {
    bool selected=action==MiniAction.Pin&&!cfg.Manual||action==flyout;
    bool warning=action==MiniAction.Mute&&Master.Muted||action==MiniAction.Microphone&&micState!=null&&micState.Muted;
    button.IsEnabled=action!=MiniAction.Mute||master>=0;
+   if(recorder){
+    button.IsEnabled=!savingTake&&(take==null||active&&!take.Stopping);
+    hint=active?T("Kaydı bitir","Stop recording"):take!=null?T("Önce süren kaydı bitir.","Finish the active recording first."):
+     action==MiniAction.RecordMic?T("Kayıt için mikrofon seç","Choose recording microphone"):T("Kayıt için ses kaynağı seç","Choose recording sources");
+    ToolTipService.SetShowOnDisabled(button,true);
+   }
    if(action==MiniAction.Pin)hint=cfg.Manual?T("Konumu sabitle","Lock position"):T("Sabitlemeyi kaldır","Unlock position");
    if(action==MiniAction.Mute)hint=MuteLabel();
    if(action==MiniAction.Microphone){
@@ -207,10 +230,45 @@ partial class Ses {
    if(target!=MiniTarget.None)hint+=T("\nÇift tıkla · ","\nDouble-click · ")+TargetLabel(target);
    button.ToolTip=hint;
    System.Windows.Automation.AutomationProperties.SetName(button,hint);
-   button.Background=BrushOf(action==MiniAction.Exit?"miniExit":warning?"miniMute":selected?"miniActive":"miniFill");
-   button.Foreground=BrushOf("ink");
+   button.Background=BrushOf(active?"minusFill":action==MiniAction.Exit?"miniExit":warning?"miniMute":selected?"miniActive":"miniFill");
+   button.Foreground=BrushOf(recorder?"minusInk":"ink");
+  }
+  static void SourceLabel(Button b,string value){
+   if((string)b.Tag==value)return;
+   b.Tag=value;b.ApplyTemplate();
+   var clip=(Grid)b.Template.FindName("labelClip",b);
+   var text=(TextBlock)b.Template.FindName("labelText",b);
+   if(clip==null||text==null)return;
+   clip.Width=double.NaN;text.Width=double.NaN;text.Margin=new Thickness(0);
+   text.RenderTransform=Transform.Identity;
+   if(take==null)return;
+   double full=Math.Ceiling(new FormattedText(value,inv,FlowDirection.LeftToRight,
+    new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch),12,Brushes.White,
+    VisualTreeHelper.GetDpi(text).PixelsPerDip).Width)+2;
+   if(full<=66)return;
+   clip.Width=66;text.Width=full;text.Margin=new Thickness(0,0,66-full,0);
+   var slide=new TranslateTransform();text.RenderTransform=slide;
+   var frames=new DoubleAnimationUsingKeyFrames{RepeatBehavior=RepeatBehavior.Forever};
+   double seconds=.7+(full-66)/30;
+   frames.KeyFrames.Add(new LinearDoubleKeyFrame(0,TimeSpan.FromSeconds(.7)));
+   frames.KeyFrames.Add(new LinearDoubleKeyFrame(66-full,TimeSpan.FromSeconds(seconds)));
+   frames.KeyFrames.Add(new LinearDoubleKeyFrame(66-full,TimeSpan.FromSeconds(seconds+.8)));
+   slide.BeginAnimation(TranslateTransform.XProperty,frames);
+  }
+  internal void UpdateRecordingReadout(){
+   expand.FontSize=take.ElapsedText.Length>5?16:20;
+   expand.Content=take.ElapsedText;
+   SourceLabel(expand,(take.Paused?"Ⅱ  ":"")+take.Caption);
+   if(previewRead!=null){
+    previewRead.FontSize=expand.FontSize;previewRead.Content=expand.Content;SourceLabel(previewRead,(string)expand.Tag);
+   }
+  }
+  internal void UpdateRecording(){
+   Update();
+   if(floatingTab&&UI<Border>("floatPreview").IsVisible)PreviewFloating();
   }
   internal void Update(){
+   ((Border)win.Content).BorderBrush=take==null?(Brush)win.Resources["edge"]:recordingRed;
    if(!FloatAllowed)Dismiss();
    if(FlyoutOpen&&(cfg.Paused||cfg.LeftAction!=flyout&&cfg.RightAction!=flyout))CloseFlyout();
    if((less.Visibility==Visibility.Collapsed)!=cfg.Paused)ThemePanel();
@@ -219,8 +277,12 @@ partial class Ses {
    Grid.SetColumnSpan(expand,cfg.Paused?3:1);
    MiniButton(leftMini,cfg.LeftAction);
    MiniButton(rightMini,cfg.RightAction);
-   expand.Content=cfg.Paused?T("Etkinleştir","Enable"):Master.Muted?P(0):Available?P(Level):"—";
-   expand.Tag=cfg.Paused?PausedText():Master.Muted?(Available?"→ "+P(Level):T("Sessiz","Muted")):Available?Db(current):T("Profil","Profile");
+   if(take!=null)UpdateRecordingReadout();
+   else{
+    expand.FontSize=20;
+    expand.Content=cfg.Paused?T("Etkinleştir","Enable"):Master.Muted?P(0):Available?P(Level):"—";
+    SourceLabel(expand,cfg.Paused?PausedText():Master.Muted?(Available?"→ "+P(Level):T("Sessiz","Muted")):Available?Db(current):T("Profil","Profile"));
+   }
    expand.Foreground=cfg.Paused?(cfg.Light?Brushes.DimGray:Brushes.Gainsboro):BrushOf(!Master.Muted&&linked&&Available?"accent":"warn");
    less.IsEnabled=CanAdjust&&Level>Min;
    more.IsEnabled=CanAdjust&&Level<MaxLevel;
@@ -288,6 +350,7 @@ partial class Ses {
    root.Measure(new Size(win.Width,win.Height));
    root.Arrange(new Rect(0,0,win.Width,win.Height));
    root.UpdateLayout();
+   foreach(Button button in new[]{leftMini,rightMini,less,more})CheckPathCenter(button);
    CheckRenderScales(root);
    var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)win.Width,(int)win.Height,96,96,PixelFormats.Pbgra32);
    bmp.Render(root);var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -314,7 +377,7 @@ partial class Ses {
    CheckIcon("resumedIcon",false);Dismiss();cfg.HideFloating=FloatRule.WhenPaused;
    Sample(center,100);Assert(win.IsVisible,"hover");
    more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert(Level==110,"more");
-   PanelShot("floatActive");
+   PanelShot("floatActive");CheckIconCenters(leftMini.Style);
    CheckOutputFlyout(center);
    CheckMiniNavigation();
    CheckMixer(center,away);
@@ -330,9 +393,18 @@ partial class Ses {
     var mini=pair[1];
     var a=disc.TranslatePoint(new Point(disc.ActualWidth/2,disc.ActualHeight/2),surface);
     var b=mini.TranslatePoint(new Point(mini.ActualWidth/2,mini.ActualHeight/2),surface);
-    Assert(Math.Abs(a.X-b.X)==20&&a.Y-b.Y==14&&disc.ActualWidth==38&&mini.ActualWidth==26,"original inset shortcut positions");
+    Assert(Math.Abs(a.X-b.X)==20&&a.Y-b.Y==14&&disc.ActualWidth==42&&disc.ActualHeight==42&&mini.ActualWidth==26,"centered larger step buttons keep shortcut positions");
     var face=(System.Windows.Shapes.Ellipse)mini.Template.FindName("disc",mini);
     Assert(face.Stroke==null&&face.Fill!=BrushOf("card")&&face.Fill!=BrushOf("chip"),"distinct solid shortcuts");
+   }
+   foreach(var step in new[]{less,more}){
+    var circle=(Border)step.Template.FindName("circle",step);
+    var tint=(Border)step.Template.FindName("tint",step);
+    Assert(circle.Child==tint&&!tint.IsHitTestVisible&&tint.Opacity==0&&tint.Effect==null&&circle.Effect==null,"flat hover tint inside button");
+    tint.Opacity=.20;
+    PanelShot(step==less?"floatMinusHover":"floatPlusHover");
+    Assert(circle.Background==step.Background&&circle.BorderThickness==new Thickness(0)&&tint.RenderSize==circle.RenderSize&&tint.CornerRadius==circle.CornerRadius,"hover stays within circle without border");
+    tint.Opacity=0;
    }
    expand.Content=P(1000);expand.Tag=Db(20);PanelShot("floatMax");
    var reading=(TextBlock)expand.Template.FindName("reading",expand);
@@ -357,14 +429,32 @@ partial class Ses {
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Assert(cfg.Manual&&leftMini.Background==BrushOf("miniFill"),"pin reassigned to left");
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   var recordingInput=new Endpoint{Id="sim",Name="Mikrofon",Driver="USB Audio",Online=true};
+   inputs.Add(recordingInput);
    micState=new MicState{Path=CapturePrefix+"sim",Level=63};
    cfg.LeftAction=MiniAction.Microphone;Update();
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Assert(micState.Muted&&leftMini.Background==BrushOf("miniMute"),"floating mic mute");
    PanelShot("floatMic");
    leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert(!micState.Muted,"floating mic restored");
-   micState=null;
-   cfg.LeftAction=MiniAction.None;Update();
+   cfg.LeftAction=MiniAction.RecordOutput;cfg.RightAction=MiniAction.RecordMic;Persist();ReadSettings();Update();
+   PanelShot("floatRecordButtons");
+   leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Assert(take==null&&plan.Output,"float prepares audio");ConfirmRecording();
+   Assert(take!=null&&!take.Mic&&!rightMini.IsEnabled&&leftMini.IsEnabled,"floating output recording");
+   ShowRecordingProgress(new TimeSpan(0,1,23),83*192000L+44);PanelShot("floatOutputRecord");
+   Assert(expand.Content.ToString()=="01:23"&&expand.Tag.ToString()==take.Caption&&!String.IsNullOrEmpty(take.Caption),"floating recording clock and source");
+   leftMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Assert(take.Stopping,"floating record toggle stops output");take=null;RefreshRecordingControls();
+   Assert(expand.Content.ToString()==P(Level),"floating volume restored");
+   rightMini.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Assert(take==null&&plan.Input,"float prepares mic");ConfirmRecording();
+   Assert(RecordingMic&&!leftMini.IsEnabled&&rightMini.IsEnabled,"floating mic recording");
+   ShowRecordingProgress(new TimeSpan(1,23,45),5025*192000L+44);PanelShot("floatMicRecord");
+   Assert(expand.Content.ToString()=="1:23:45"&&reading.ActualWidth<74,"hour display fits between buttons");
+   RunShortcut("recordMic");Assert(take.Stopping,"stop mic from hotkey");take=null;RefreshRecordingControls();
+   inputs.Remove(recordingInput);micState=null;
+   cfg.LeftAction=MiniAction.None;cfg.RightAction=MiniAction.Mute;Update();
    Assert(leftMini.Visibility==Visibility.Collapsed&&rightMini.IsVisible&&win.IsVisible,"hide left only");
    cfg.RightAction=MiniAction.None;Update();
    Assert(!leftMini.IsVisible&&!rightMini.IsVisible&&more.IsVisible&&less.IsVisible,"hide both");

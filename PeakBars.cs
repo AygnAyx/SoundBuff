@@ -9,6 +9,7 @@ using System.Windows.Threading;
 partial class Ses {
  static void MeterOptions(){
   Toggle(T("Genel ve mikrofon arka planı","Volume and mic backgrounds"),cfg.HomeMeter,v=>cfg.HomeMeter=v);
+  Toggle(T("Genel ses çubuğu","Main volume meter"),cfg.HomeBar,v=>cfg.HomeBar=v);
   Toggle(T("Uygulama çubukları","Application meters"),cfg.AppMeters,v=>cfg.AppMeters=v);
   Toggle(T("Yüzen karıştırıcı","Floating mixer"),cfg.FloatMeters,v=>cfg.FloatMeters=v);
   rowGroup="controls";Txt("controlTitle").Text=T("Gösterge görünümü","Meter appearance");

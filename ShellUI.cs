@@ -10,6 +10,37 @@ using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
+namespace SoundBuff.Controls {
+ // Icon fonts have different side bearings even when their advance is identical.
+ // Cache the ink centre per glyph in em units, independent of the display scale.
+ public sealed class SymbolText:TextBlock {
+  static readonly System.Collections.Generic.Dictionary<char,Vector> offsets=new System.Collections.Generic.Dictionary<char,Vector>();
+  static SymbolText(){
+   TextProperty.OverrideMetadata(typeof(SymbolText),new FrameworkPropertyMetadata(AlignInk));
+   FontSizeProperty.OverrideMetadata(typeof(SymbolText),new FrameworkPropertyMetadata(AlignInk));
+  }
+  public SymbolText(){
+   UseLayoutRounding=false;
+   FontFamily=new FontFamily("Segoe MDL2 Assets");
+   FontWeight=FontWeights.Normal;
+  }
+  static void AlignInk(DependencyObject sender,DependencyPropertyChangedEventArgs args){
+   var label=(SymbolText)sender;
+   if(label.Text==null||label.Text.Length!=1){label.RenderTransform=Transform.Identity;return;}
+   Vector offset;
+   if(!offsets.TryGetValue(label.Text[0],out offset)){
+    var text=new FormattedText(label.Text,System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+     new Typeface("Segoe MDL2 Assets"),64,Brushes.Black,1);
+    var ink=text.BuildGeometry(new Point()).Bounds;
+    if(ink.IsEmpty)return;
+    offset=new Vector((text.Width-ink.Left-ink.Right)/128,(text.Height-ink.Top-ink.Bottom)/128);
+    offsets[label.Text[0]]=offset;
+   }
+   label.RenderTransform=offset.LengthSquared<1e-12?Transform.Identity:new TranslateTransform(offset.X*label.FontSize,offset.Y*label.FontSize);
+  }
+ }
+}
+
 partial class Ses{
  static Window quick;
  const int MenuWidth=190, MenuContentWidth=MenuWidth-32, MenuRowHeight=36;
@@ -137,7 +168,7 @@ partial class Ses{
   ToolTipService.SetIsEnabled(owner,false);
  }
  static TextBlock Glyph(string icon){
-  return new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=16,
+  return new SoundBuff.Controls.SymbolText{Text=icon,FontSize=16,
    FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
  }
  static void ShowBrand(TextBlock text){

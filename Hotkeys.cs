@@ -19,8 +19,13 @@ partial class Ses {
  static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
  [DllImport("user32.dll")]
  static extern bool UnregisterHotKey(IntPtr hwnd,int id);
- static readonly string[] commands={"mute","microphone","power","guard","up","down","home","mixer","holdMic"};
- static readonly string[] appCommands={"appMute","appUp","appDown","appMic"};
+ static readonly string[] commands={
+  "up","down","mute","guard",
+  "microphone","holdMic",
+  "recordOutput","recordMic","recordPause",
+  "toggleVolumeOverlay","toggleRecordOverlay",
+  "home","mixer","power"};
+ static readonly string[] appCommands={"appUp","appDown","appMute","appMic","appRecord"};
  static readonly Dictionary<int,Shortcut> registered=new Dictionary<int,Shortcut>();
  static HwndSource keySource;
  static int nextShortcut=0x3200;
@@ -35,10 +40,16 @@ partial class Ses {
    case "guard":return T("Ani ses koruması","Peak protection");
    case "up":return T("Sesi artır","Volume up");
    case "down":return T("Sesi azalt","Volume down");
+   case "toggleRecordOverlay":return T("Kayıt göstergesini aç / kapat","Toggle recording overlay");
+   case "toggleVolumeOverlay":return T("Yüzen düğmeyi aç / kapat","Toggle floating button");
+   case "recordPause":return T("Kaydı duraklat / sürdür","Pause / resume recording");
+   case "recordOutput":return T("Ses çıkışı kaydı","Output recording");
+   case "recordMic":return T("Mikrofon kaydı","Mic recording");
    case "holdMic":return HoldName(cfg.HoldMode);
    case "appMute":return T("Sesi kapat / aç","Mute / unmute audio");
    case "appUp":return T("Sesi artır","Volume up");
    case "appDown":return T("Sesi azalt","Volume down");
+   case "appRecord":return T("Uygulama sesi kaydı","Record app audio");
    case "appMic":return T("Mikrofonu kapat / aç","Mute / unmute mic");
    case "home":return T("Ana pencereyi aç","Open main window");
    default:return T("Karıştırıcıyı aç","Open mixer");
@@ -74,7 +85,6 @@ partial class Ses {
   keySource=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
   keySource.AddHook(KeyMessage);
   foreach(var name in commands.Concat(appCommands)){
-   if(name=="holdMic"&&cfg.HoldMode==0)continue;
    var s=cfg.Hotkeys.Find(x=>x.Action==name);
    if(s!=null&&RegisterShortcut(s)==0)NotifyKey(CommandName(name)+T(" için tuş kullanılamıyor."," shortcut unavailable."));
   }
@@ -92,22 +102,42 @@ partial class Ses {
   handled=true;
   if(capturing!=null){CaptureKey(s.Modifiers,s.VirtualKey);return IntPtr.Zero;}
   if(!handlingKey){
-   string target=appCommands.Contains(s.Action)?ForegroundApp():null;
-   w.Dispatcher.BeginInvoke(new Action(delegate{RunShortcut(s.Action,target);}));
+   // Keep the process that owned the foreground window at key-down.
+   var app=appCommands.Contains(s.Action)?ForegroundSession():null;
+   w.Dispatcher.BeginInvoke(new Action(delegate{RunShortcut(s.Action,app:app);}));
   }
   return IntPtr.Zero;
  }
  static void NotifyKey(string text){
-  if(shortcutsTab&&!mouseShortcuts&&w.IsActive)Txt("info").Text=text;
+  if(shortcutsTab&&w.IsActive)Txt("info").Text=text;
   else if(tray!=null)tray.ShowBalloonTip(1600,"SoundBuff",text,System.Windows.Forms.ToolTipIcon.Info);
  }
- static void RunShortcut(string action,string target=null){
+ static void RunShortcut(string action,string target=null,SoundSession app=null){
   if(exiting||busy||handlingKey||dragging||AskingToUnmute||capturing!=null)return;
   handlingKey=true;
   try{
    switch(action){
     case "home":Open();Page(false);return;
     case "mixer":Open();Page(false);ShowApps(true);return;
+    case "toggleRecordOverlay":
+     cfg.ShowRecordIndicator=!cfg.ShowRecordIndicator;
+     if(plan!=null)plan.Hidden=!cfg.ShowRecordIndicator;
+     Persist();UpdateIndicator();
+     if(section==Section.Recording&&UI<StackPanel>("options").IsVisible)Rows();
+     NotifyKey(cfg.ShowRecordIndicator?T("Yüzen kayıt göstergesi açık","Recording indicator enabled"):T("Yüzen kayıt göstergesi kapalı","Recording indicator disabled"));
+     return;
+    case "toggleVolumeOverlay":
+     bool enable=cfg.HideFloating==FloatRule.Always;
+     if(!enable)cfg.RestoreAlwaysVisible=cfg.HideFloating==FloatRule.Never;
+     cfg.HideFloating=!enable?FloatRule.Always:cfg.RestoreAlwaysVisible?FloatRule.Never:FloatRule.WhenPaused;
+     Persist();
+     if(panel!=null){panel.Update();if(enable)panel.Reveal();}
+     if(floatingTab&&UI<StackPanel>("options").IsVisible)Rows();
+     NotifyKey(enable?T("Yüzen düğme açık","Floating button enabled"):T("Yüzen düğme kapalı","Floating button disabled"));
+     return;
+    case "recordPause":PauseRecording();return;
+    case "recordOutput":case "recordMic":
+     ToggleRecording(action=="recordMic");return;
     case "holdMic":PressHold();return;
     case "microphone":
      if(LockMute||TalkArmed||holding!=null){NotifyKey(T("Mikrofonu basılı tutma tuşu yönetiyor.","Microphone controlled by hold key."));return;}
@@ -123,7 +153,8 @@ partial class Ses {
     case "power":TogglePower();NotifyKey(cfg.Paused?PausedText():T("SoundBuff etkin","SoundBuff enabled"));return;
    }
    if(cfg.Paused){NotifyKey(T("SoundBuff pasif.","SoundBuff is paused."));return;}
-   if(appCommands.Contains(action)){AppShortcut(action,target);return;}
+   if(action=="appRecord"){ForegroundRecording(app);return;}
+   if(appCommands.Contains(action)){AppShortcut(action,app!=null?app.Key:target);return;}
    if(action=="mute"){ToggleMute();return;}
    if(action=="up"||action=="down"){Step(action=="up"?cfg.Step:-cfg.Step);return;}
    if(action=="guard"){
@@ -136,10 +167,10 @@ partial class Ses {
   }finally{handlingKey=false;}
  }
  static string KeyHelp(){
-  if(foregroundKeys)return T("Tuşlar öndeki uygulamayı kontrol eder. Mikrofon için ayrı bir sanal giriş bağla.","Keys control the foreground app. Connect a dedicated virtual input for microphone control.");
+  if(foregroundKeys)return T("Kayıt tuşu öndeki uygulamayı seçer. Kaydı başlat ile onayla. Mikrofon kontrolü için ayrı bir sanal giriş gerekir.","The recording key selects the active app. Confirm with Start recording. Mic control requires a dedicated virtual input.");
   if(TalkArmed)return T("Bas-konuş etkin. Seçili mikrofon yalnızca tuşu basılı tutarken açılır.","Push-to-talk is on. Hold the key to unmute the selected mic.");
-  return T("“Tuş ata”yı seçip tuşlara bas. Kısayollar arka planda da çalışır.",
-  "Choose Assign and press a shortcut. Shortcuts also work in the background.");}
+  return T("“Tuş ata”yı seçip tuşlara bas. Arka planda da çalışır.",
+  "Select Assign and press the keys. Works in the background.");}
  static void KeyCaption(Button button,Shortcut s){
   button.Content=new Viewbox{StretchDirection=StretchDirection.DownOnly,Child=new TextBlock{Text=Combo(s),FontSize=12.5}};
   button.Background=BrushOf(s==null?"chip":"tint");
@@ -196,18 +227,31 @@ partial class Ses {
   ReleaseShortcut(old);CancelCapture();Rows();
   if(action=="holdMic")PollHoldAndButton();
  }
+ static string KeyGroup(string action){
+  switch(action){
+   case "up":return T("Ses çıkışı","Output audio");
+   case "appUp":return T("Uygulama sesi","App audio");
+   case "microphone":case "appMic":return T("Mikrofon","Microphone");
+   case "recordOutput":case "appRecord":return T("Kayıt","Recording");
+   case "toggleVolumeOverlay":return T("Görünürlük","Visibility");
+   case "home":return "SoundBuff";
+   default:return null;
+  }
+ }
  static void KeyboardRows(){
   var list=UI<StackPanel>("rows");
   Txt("info").Text=KeyHelp();
   foreach(string action in foregroundKeys?appCommands:commands){
    var s=cfg.Hotkeys.Find(x=>x.Action==action);
-   var button=new Button{Width=150,Height=31,Margin=new Thickness(0,0,31,0),Padding=new Thickness(6,0,6,0)};
+   string group=KeyGroup(action);
+   if(group!=null)list.Children.Add(new TextBlock{Text=group,FontSize=13,Foreground=BrushOf("accent"),
+    FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,list.Children.Count==0?8:14,0,3)});
+   var button=new Button{Width=136,Height=32,Margin=new Thickness(0,0,30,0),Padding=new Thickness(6,0,6,0)};
    KeyCaption(button,s);
    Row(action=="holdMic"?"":CommandName(action),button);
    if(action=="holdMic"){
-    button.IsEnabled=cfg.HoldMode!=0;
-    var mode=ChoiceButton(HoldName(cfg.HoldMode),new[]{1,2,0},HoldName,SetHoldMode);
-    mode.HorizontalAlignment=HorizontalAlignment.Left;mode.Width=157;
+    var mode=ChoiceButton(HoldName(cfg.HoldMode),new[]{1,2},HoldName,SetHoldMode);
+    mode.HorizontalAlignment=HorizontalAlignment.Left;mode.Width=157;mode.Height=32;
     mode.ToolTip=T("Bas-konuş tuşu bırakınca kapatır. Bas-sustur önceki duruma döner.","Push-to-talk mutes on release. Push-to-mute restores the prior state.");
     AutomationProperties.SetName(mode,T("Basılı tutma modu","Hold mode")+" · "+HoldName(cfg.HoldMode));
     ((Grid)list.Children[list.Children.Count-1]).Children.Add(mode);
@@ -216,9 +260,14 @@ partial class Ses {
    button.Click+=delegate{BeginCapture(button,action);};
    button.LostKeyboardFocus+=delegate{if(recording==button)CancelCapture();};
    if(foregroundKeys)button.ToolTip=KeyHelp();
+   if(action=="appRecord")button.ToolTip=T("Öndeki uygulamayı seçer. Kaydı başlat ile onayla. Tek başına kaydedilirken aynı tuş kaydı bitirir.","Selects the foreground app. Confirm with Start recording. Press again to stop a solo recording of that app.");
+   if(action=="recordOutput"||action=="recordMic")button.ToolTip=T("Kaynak seçimini açar. Kayıt sırasında kaydı bitirir.","Opens source selection. Stops an active recording.");
+   if(action=="toggleRecordOverlay")button.ToolTip=T("Sağ üstteki kayıt göstergesini açar veya kapatır. Kaydı etkilemez.","Toggle the top-right indicator without affecting recording.");
+   if(action=="toggleVolumeOverlay")button.ToolTip=T("Yüzen düğmeyi gösterir veya gizler. Ses düzeyi değişmez.","Show or hide the floating button without changing the volume.");
+   if(action=="recordPause")button.ToolTip=T("Kaydı duraklat veya kaldığın yerden devam et.","Pause or resume the current recording.");
    if(action=="microphone")button.ToolTip=T("Mikrofon sekmesinde seçilen giriş","Selected microphone input");
    if(s==null)continue;
-   var clear=new Button{Content="\uE711",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=11,Width=26,Height=28,
+   var clear=new Button{Content="\uE711",ContentTemplate=(DataTemplate)w.FindResource("symbolFace"),UseLayoutRounding=false,FontSize=11,Width=26,Height=28,
     Background=Brushes.Transparent,Padding=new Thickness(0),Foreground=BrushOf("sub"),HorizontalAlignment=HorizontalAlignment.Right};
    clear.ToolTip=T("Atamayı kaldır","Remove shortcut");AutomationProperties.SetName(clear,clear.ToolTip+" · "+CommandName(action));
    clear.Click+=delegate{AssignKey(action,null);};

@@ -5,25 +5,28 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 partial class Ses {
- static int MicLevel{
-  get{
-   if(micState==null)return 0;
-   return !cfg.Paused&&cfg.MicBoost&&micState.Level==100&&cfg.BoostInput==micState.Path?
-    Math.Min(1000,Math.Max(100,cfg.MicExtra)):micState.Level;
-  }
+ static MicState PanelInput{get{return RecordingMic?take.Input:micState;}}
+ static bool PanelInputSilent{get{return PanelInput==null||PanelInput.Muted||PanelInput.Level==0;}}
+ static int MicLevel{get{return InputLevel(PanelInput);}}
+ static int InputLevel(MicState input){
+  if(input==null)return 0;
+  return !cfg.Paused&&cfg.MicBoost&&input.Level==100&&cfg.BoostInput==input.Path?
+   Math.Min(1000,Math.Max(100,cfg.MicExtra)):input.Level;
  }
- static VoiceOptions Effects(){
+ static VoiceOptions Effects(){return InputEffects(micState);}
+ static VoiceOptions InputEffects(MicState input){
   return new VoiceOptions{
    Suppression=cfg.MicNoise?Math.Max(-40,Math.Min(-6,cfg.MicNoiseDb)):0,
    GateDb=cfg.MicGate?Math.Max(-70,Math.Min(-15,cfg.MicGateDb)):0,
    Agc=cfg.MicAuto,Compressor=cfg.MicCompressor,
    Ceiling=cfg.MicProtect?Math.Max(-12,Math.Min(-1,cfg.MicCeiling)):0,
-   Bands=cfg.MicEq?MicBands():null,Effect=cfg.MicFx,
+   Bands=cfg.MicEq?MicBands():null,Effect=cfg.MicFx,EffectMix=cfg.MicFxMix,
    Reference=cfg.MicEcho&&!String.IsNullOrEmpty(ActiveKey)?ActiveKey:null,
-   Boost=Math.Max(100,MicLevel)/100f};
+   Boost=Math.Max(100,InputLevel(input))/100f};
  }
  static void UpdateVoice(){
   var options=Effects();
+  if(RecordingMic)take.Options=InputEffects(take.Input);
   if(previewMic!=null)previewMic.Effects=options;
   foreach(var stream in feeds.Values)stream.Effects=options;
  }
@@ -60,8 +63,8 @@ partial class Ses {
   cap.HorizontalAlignment=HorizontalAlignment.Right;cap.Margin=new Thickness(0,0,56,0);cap.IsEnabled=cfg.MicProtect;
   cap.ToolTip=T("Tepe sınırı","Peak limit");System.Windows.Automation.AutomationProperties.SetName(cap,cap.ToolTip.ToString());
   protection.Children.Add(cap);
-  Txt("info").Text=T("Efektler testte ve sanal mikrofon çıkışlarında çalışır. Yankı engelleme, varsayılan çıkışın sesini anlık olarak kullanır.",
-   "Effects apply to the test and virtual mics. Echo cancellation uses live audio from your default output.");
+  Txt("info").Text=T("Efektler testte, kayıtta ve sanal mikrofon çıkışlarında çalışır. Yankı engelleme, varsayılan çıkışın sesini anlık olarak kullanır.",
+   "Effects apply to tests, recordings and virtual mics. Echo cancellation uses live audio from your default output.");
  }
  static void OpenMicSettings(){micTools=false;section=Section.Mic;Page(true);}
  static void PaintMicBar(Slider bar,int level){

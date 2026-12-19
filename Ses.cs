@@ -34,7 +34,8 @@ partial class Ses {
  static double Gain(double p){return Math.Round(20*Math.Log10(Math.Max(100,Math.Min(1000,p))/100),3);}
 
  static int master=-1,simulated=100;
- static readonly int[] presets={25,50,100,250,500};
+ // Convert displayed boost percentages to the stored 100..1000 scale.
+ static int BoostRaw(int displayed){return 100+(int)Math.Round((displayed-100)*900.0/400);}
  static bool dragging;
  static string audioState,deviceId;
  static int Min{get{return cfg.Integrated?0:100;}}
@@ -50,7 +51,7 @@ partial class Ses {
   busy=true;
   try{
    if(HasApo){
-    if(!managed&&HasLink(File.ReadAllText(MainFile)))ReadProfile();
+    if(!managed&&HasLink(ReadAudioFile(MainFile)))ReadProfile();
     if(!managed&&ready)EnableProfiles();
     if(!managed)throw new IOException(T("Önce ses aygıtı kurulumunu tamamlayın.","Complete device setup first."));
    }
@@ -63,7 +64,7 @@ partial class Ses {
     if(MessageBox.Show(w,prompt,"SoundBuff",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    }
    cfg.Paused=!wasPaused;
-   if(cfg.Paused){ReleaseHold();StopMic();}
+   if(cfg.Paused){if(take!=null)StopRecording();ReleaseHold();StopMic();}
    if(cfg.Paused)priority.Reset();
    if(managed)StoreFilters();
    confirmed=cfg.Paused?200:Math.Max(200,Percent(ActiveProfile.Gain));
@@ -78,7 +79,7 @@ partial class Ses {
  static int SystemLevel(){return testing?simulated:Master.Read();}
  static void SetSystem(int n){
   if(testing){simulated=n;return;}
-  Master.Access(n,deviceId);
+  if(Master.Access(n,deviceId)!=n)throw new InvalidOperationException(T("Windows ses düzeyi değişmedi.","Windows did not accept the volume level."));
  }
  static double Position(int n){
   n=Math.Min(MaxLevel,Math.Max(Min,n));
@@ -142,11 +143,19 @@ partial class Ses {
   double x=11+(slider.ActualWidth-22)*Position(n)/slider.Maximum;
   label.Margin=new Thickness(x-label.Width/2,0,0,0);
  }
+ static void BindScaleLabel(string id,Func<int> target){
+  var label=Txt(id);
+  label.MouseLeftButtonDown+=(sender,e)=>{
+   if(!CanAdjust||String.IsNullOrEmpty(label.Text))return;
+   e.Handled=true;
+   ApplyLevel(target(),false);
+  };
+ }
  static void UpdateScale(){
   Txt("minText").Text=P(Min);
   Txt("midText").Text=cfg.Integrated&&MaxLevel>100?P(100):"";
   Txt("maxText").Text=MaxLevel==Min?"":P(MaxLevel);
-  ScaleLabel("halfText",50);ScaleLabel("boostText",550);
+  ScaleLabel("halfText",50);ScaleLabel("boostText",BoostRaw(300));
  }
  static Color Blend(Color a,Color b,double f){
   return Color.FromRgb((byte)Math.Round(a.R+(b.R-a.R)*f),(byte)Math.Round(a.G+(b.G-a.G)*f),(byte)Math.Round(a.B+(b.B-a.B)*f));
@@ -188,13 +197,14 @@ partial class Ses {
   slider.Opacity=Master.Muted||cfg.Paused?.45:1;
   UI<Border>("marker").Opacity=Master.Muted?.32:.72;
   Txt("hint").Text=!Available?T("Ses aygıtı veya Peace profili okunamadı","Audio device or Peace profile unavailable"):
-   (Master.Muted?T("Ses açılınca ","On unmute ")+P(n):"Windows "+(sys<0?"—":P(sys)))+"    ·    "+T("Kazanç ","Gain ")+Db(db);
-  Txt("statusLabel").Text=cfg.Paused?PausedText():T("Aktif","Active");
-  Tip("statusButton",PowerLabel());Pick(Btn("statusButton"),!cfg.Paused);
+   (Master.Muted?T("Ses açılınca ","On unmute ")+P(n):"Windows "+(sys<0?"—":P(sys)))+"    ·    "+T("Kazanç ayarı ","Gain setting ")+Db(db);
+  if(n>100&&!dragging&&!Master.Muted&&Available&&issues.ContainsKey("gain:"+ActiveKey))
+   Txt("hint").Text=T("Hedef ","Target ")+P(n)+T(" · Yükseltme doğrulanamadı"," · Boost unverified");
+  Txt("statusLabel").Text=cfg.Paused?T("Aktif et","Enable"):T("Pasife al","Pause");
+  Tip("statusButton",PowerLabel());Pick(Btn("statusButton"),cfg.Paused);
   if(cfg.Paused)Txt("hint").Text=T("SoundBuff duraklatıldı","SoundBuff is paused");
   else if(!Master.Muted&&Available&&MaxLevel==100&&!linked)Txt("hint").Text=T("Windows sesi · Yükseltme için aygıtı kur","Windows volume · Set up boost for this device");
   UI<Border>("marker").Visibility=cfg.Integrated&&MaxLevel>100&&n!=100?Visibility.Visible:Visibility.Hidden;
-  for(int i=0;i<presets.Length;i++)Pick(Btn("p"+i),presets[i]==n);
  }
  static string VolumeSummary(){
   if(cfg.Paused)return PausedText()+"  ·  "+(master<0?"—":P(Master.Muted?0:master));
@@ -269,20 +279,17 @@ partial class Ses {
 
    Btn("minus").IsEnabled=CanAdjust&&Level>Min;
    Btn("plus").IsEnabled=CanAdjust&&Level<MaxLevel;
-   for(int i=0;i<presets.Length;i++){
-    var b=Btn("p"+i);b.Content=P(presets[i]);
-    b.IsEnabled=CanAdjust&&presets[i]>=Min&&presets[i]<=MaxLevel&&MaxLevel>Min;
-   }
    Preview(Level);
    meter.Sync();
-   if(panel!=null){panel.Update();if(showFloatPreview&&UI<Border>("floatPreview").IsVisible)PreviewFloating();}
+   if(panel!=null){panel.Update();if(floatingTab&&UI<Border>("floatPreview").IsVisible)PreviewFloating();}
    if(quick!=null&&quick.IsVisible)UpdateQuick();
-   if(tray!=null)tray.Text="SoundBuff   "+VolumeSummary();
+   DrawRecording();
+   if(tray!=null)tray.Text=TrayCaption();
   }finally{sync=false;}
  }
  static void ResetMixerView(){
-  if(!appsTab&&!micTab)return;
-  ShowApps(false);
+  if(!appsTab&&micTab==RecordingMic)return;
+  ShowApps(false,RecordingMic);
   UI<ScrollViewer>("home").ScrollToTop();
   UI<ScrollViewer>("appScroll").ScrollToTop();
  }
@@ -313,7 +320,10 @@ partial class Ses {
  static bool CanFloat{get{return !AskingToUnmute&&FloatAllowed&&!exiting&&!menuOpen&&(!w.IsVisible||w.WindowState==WindowState.Minimized||!w.IsActive);}}
  static void Mini(){w.WindowState=WindowState.Minimized;}
  static void ToTray(){CancelCapture();EndPrompt();w.Hide();ResetMixerView();if(!exiting)panel.Reveal();}
- static void Quit(){exiting=true;CloseQuick();w.Close();}
+ static void Quit(){
+  if(take!=null||savingTake){quitAfterTake=true;StopRecording();return;}
+  exiting=true;CloseQuick();w.Close();
+ }
  static void Step(int delta){if(!busy){Refresh(false);ApplyLevel(Level+delta,false);}}
  static void ApplyLevel(int n,bool gainOnly){
   n=Math.Max(Min,Math.Min(MaxLevel,n));
@@ -359,9 +369,10 @@ partial class Ses {
     cfg.CommonLevel=cfg.Integrated&&sys<100?sys:Percent(db);Persist();
    }
    if(db==0)confirmed=200;
+   issues.Remove("device:"+ActiveKey);
   }catch(Exception e){
-
    if(testing)throw;
+   OutputError(ActiveKey,e.Message);
    Open();MessageBox.Show(w,e.Message,"SoundBuff");
   }finally{busy=false;Refresh(true);}
  }
@@ -381,7 +392,7 @@ partial class Ses {
   Btn("power").Click+=delegate{TogglePower();};
   BindGuard();
   BindBalance();BindSound();
-  BindMixer();BindMeter();BindMic();
+  BindMixer();BindMeter();BindMic();BindRecording();
   Btn("power").MouseEnter+=delegate{GlowLogo(true);};
   Btn("power").MouseLeave+=delegate{GlowLogo(false);};
   Btn("resumeCancel").Click+=delegate{EndPrompt();};
@@ -393,24 +404,34 @@ partial class Ses {
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
   Btn("back").Click+=delegate{Page(false);};
-  Btn("appearanceTab").Click+=delegate{section=Section.Appearance;Page(true);};
-  Btn("volumeTab").Click+=delegate{section=Section.Volume;Page(true);};
-  Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;mouseShortcuts=foregroundKeys=false;Page(true);};
-  Btn("keyboardMode").Click+=delegate{mouseShortcuts=foregroundKeys=false;Rows();};
-  Btn("foregroundMode").Click+=delegate{mouseShortcuts=false;foregroundKeys=true;Rows();};
-  Btn("mouseMode").Click+=delegate{mouseShortcuts=true;foregroundKeys=false;Rows();};
+  Btn("recordingTab").Click+=delegate{section=Section.Recording;Page(true);};
+  Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;foregroundKeys=false;Page(true);};
+  Btn("keyboardMode").Click+=delegate{foregroundKeys=false;UI<ScrollViewer>("settingsBody").ScrollToTop();Rows();};
+  Btn("foregroundMode").Click+=delegate{foregroundKeys=true;UI<ScrollViewer>("settingsBody").ScrollToTop();Rows();};
+  Btn("floatGeneralMode").Click+=delegate{miniButtons=false;Rows();};
+  Btn("floatButtonsMode").Click+=delegate{miniButtons=true;Rows();};
   Btn("meterTab").Click+=delegate{section=Section.Meters;Page(true);};
   Btn("appTab").Click+=delegate{section=Section.App;Page(true);};
   Btn("soundTab").Click+=delegate{SoundPage(null);};
-  Btn("floatTab").Click+=delegate{section=Section.Floating;Page(true);};
+  Btn("floatTab").Click+=delegate{miniButtons=false;section=Section.Floating;Page(true);};
+  w.PreviewMouseDown+=delegate{
+   var field=System.Windows.Input.Keyboard.FocusedElement as TextBox;
+   if(section==Section.Recording&&field!=null&&!field.IsMouseOver)Btn("recordingTab").Focus();
+  };
   w.PreviewKeyDown+=(s,e)=>{
    if(HandleCapture(e))return;
+   if(plan!=null&&!plan.Hidden&&!plan.Folded&&!(e.OriginalSource is TextBox)&&e.Key==System.Windows.Input.Key.Escape){CloseRecordingPlan();e.Handled=true;return;}
    if(e.Key!=System.Windows.Input.Key.Escape||e.OriginalSource is TextBox)return;
-   if(AskingToUnmute)EndPrompt();else Page(UI<Grid>("management").IsVisible);e.Handled=true;
+   if(AskingToUnmute)EndPrompt();
+   else if(appEditor!=null&&appEditor.ListOpen)appEditor.CloseList();
+   else if(UI<Border>("appDetail").IsVisible)CloseAppDetail();
+   else Page(UI<Grid>("management").IsVisible);
+   e.Handled=true;
   };
   w.StateChanged+=delegate{if(exiting)return;if(w.WindowState==WindowState.Minimized){CancelCapture();EndPrompt();RestoreHome();panel.Reveal();}else panel.Dismiss();};
-  w.Deactivated+=delegate{CancelCapture();};
-  w.Closed+=delegate{StopHotkeys();StopMic();StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
+  w.Deactivated+=delegate{CancelCapture();if(appEditor!=null)appEditor.CloseList();};
+  w.Closed+=delegate{StopHotkeys();StopMic();StopMixer();exiting=true;if(quick!=null)quick.Close();if(panel!=null)panel.Stop();if(recordIndicator!=null)recordIndicator.Close();if(tray!=null){tray.Visible=false;tray.Dispose();}if(shellIcon!=null)shellIcon.Dispose();};
+  VolumeHint.Bind(slider);
   slider.SizeChanged+=delegate{PaintVolume(At(slider.Value));UpdateScale();};
   slider.PreviewMouseLeftButtonDown+=delegate{dragging=true;};
   slider.ValueChanged+=delegate{if(sync)return;if(dragging)Preview(At(slider.Value));else ApplyLevel(At(slider.Value),false);};
@@ -423,7 +444,11 @@ partial class Ses {
    string key=e.Key.ToString();
    if(key=="Left"||key=="Down"||key=="Right"||key=="Up"){e.Handled=true;Step(key=="Left"||key=="Down"?-1:1);}
   };
-  for(int i=0;i<presets.Length;i++){int ix=i;Btn("p"+i).Click+=delegate{ApplyLevel(presets[ix],false);};}
+  BindScaleLabel("minText",()=>Min);
+  BindScaleLabel("halfText",()=>50);
+  BindScaleLabel("midText",()=>100);
+  BindScaleLabel("boostText",()=>BoostRaw(300));
+  BindScaleLabel("maxText",()=>MaxLevel);
   Btn("minus").Click+=delegate{Step(-cfg.Step);};Btn("plus").Click+=delegate{Step(cfg.Step);};
 
   Btn("device").Click+=delegate{DeviceSettings(ActiveKey);};
@@ -474,8 +499,7 @@ partial class Ses {
    using(var stream=typeof(Ses).Assembly.GetManifestResourceStream("ui.xaml"))w=(Window)XamlReader.Load(stream);
    app.Resources["soundMark"]=w.FindResource("soundMark");
    app.Resources["soundMarkSlots"]=w.FindResource("soundMarkSlots");
-   app.SessionEnding+=delegate{ReleaseHold();StopMic();StopMixer();exiting=true;};
-   app.Activated+=delegate{if(!busy&&!dragging&&!exiting&&appsTab&&!w.IsMouseCaptureWithin)ResetMixerView();};
+   app.SessionEnding+=delegate{if(take!=null)take.Stopping=true;ReleaseHold();StopMic();StopMixer();exiting=true;};
    app.MainWindow=w;slider=UI<Slider>("gain");
    Theme();Labels();Bind();Refresh(true);Discover();RenderDevices();panel=new FloatingPanel();
    if(!testing&&cfg.SharedSettings&&managed&&ready){
@@ -485,7 +509,7 @@ partial class Ses {
    w.Activated+=delegate{panel.Dismiss();Refresh(false);Discover();if(startWithWindows!=null&&startWithWindows.IsVisible)ReadStartup();};
    if(testing){Tests();return;}
    listener=System.Threading.ThreadPool.RegisterWaitForSingleObject(showEvent,delegate(object state,bool timed){w.Dispatcher.BeginInvoke(new Action(Open));},null,-1,false);
-   Tray();StartHotkeys();panel.Start();
+   Tray();StartHotkeys();panel.Start();UpdateIndicator();
    if(!cfg.SetupDone||args.Contains("--setup"))Choose();
    else if(args.Contains("--startup"))new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
    else {

@@ -76,6 +76,7 @@ partial class Ses {
  static void BindBalance(){
   for(int i=0;i<2;i++){
    int index=i;
+   VolumeHint.Bind(Channel(i));
    Channel(i).ValueChanged+=delegate{ChangeChannel(index);};
    Channel(i).LostMouseCapture+=delegate{if(!paintingBalance&&!testing){Refresh(false);ReadBalance();}};
   }

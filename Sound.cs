@@ -102,8 +102,8 @@ partial class Ses {
   var sw=UI<CheckBox>("enhanceOn");
   var details=UI<StackPanel>("eqDetails");
   details.IsEnabled=p.Enhance&&CanEditSound;
-  // Buttons already dim themselves when disabled.
-  Txt("outFxLabel").Opacity=Txt("presetLabel").Opacity=Txt("eqLabel").Opacity=UI<UniformGrid>("bands").Opacity=details.IsEnabled?1:.55;
+  details.Visibility=p.Enhance?Visibility.Visible:Visibility.Collapsed;
+  details.Opacity=CanEditSound?1:.55;
   sw.IsChecked=p.Enhance;sw.IsEnabled=CanEditSound;
   AutomationProperties.SetName(sw,Txt("eqTitle").Text);
   var select=Btn("presetSelect");
@@ -153,7 +153,7 @@ partial class Ses {
    var box=new StackPanel();
    eqNumbers[i]=new TextBlock{TextAlignment=TextAlignment.Center,Height=16,FontSize=11.5,FontWeight=FontWeights.SemiBold};
    var bar=eqBars[i]=new Slider{Minimum=-6,Maximum=6,SmallChange=1,LargeChange=2,TickFrequency=1,
-    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=50,
+    Orientation=Orientation.Vertical,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,Height=66,
     Template=(ControlTemplate)w.FindResource("eqSlider"),Cursor=Cursors.Hand};
    AutomationProperties.SetName(bar,frequencies[i]+" Hz");
    bar.PreviewMouseLeftButtonDown+=delegate{movingBand=bar;dragProfile=SoundProfile;};

@@ -31,6 +31,7 @@ partial class Ses {
   var wanted=new HashSet<string>();
   var online=MixOutputs();
   foreach(var rule in cfg.AppRoutes){
+   if(IsAppPassive(rule.Key))continue;
    var sources=sessions.Where(s=>s.Key==rule.Key&&!s.Copied&&s.Pid!=0).ToList();
    var playing=sources.Where(s=>s.Playing).GroupBy(s=>s.Pid).Select(g=>g.First()).ToList();
    if(sources.Count==0)continue;
@@ -38,30 +39,33 @@ partial class Ses {
     var roots=SessionAudio.AudioRoots(playing);
     playing.RemoveAll(s=>!roots.Contains(s.Pid));
    }
+   var tone=cfg.CopyProfiles.Find(p=>p.Key==rule.Key);
+   var effects=tone==null?null:tone.Options();
    foreach(string id in rule.Copies.Distinct()){
     if(!online.Any(e=>e.Id==id)||mixErrors.Contains(id)||sources.Any(s=>s.Output==id&&s.Playing))continue;
     var source=playing.FirstOrDefault()??sources[0];
     if(playing.Count==0&&source.Output==id)continue;
     var pref=cfg.AppLevels.Find(p=>p.Output==ScopeFor(id)&&p.Key==rule.Key);
     int cap=MixLimit(id);
-    int level=pref==null?cap:Math.Min(cap,pref.Level);
+    int maximum=Math.Min(cap,AppCap(rule.Key));
+    int level=pref==null?maximum:Math.Min(maximum,pref.Target);
     bool muted=pref!=null&&pref.Muted==true;
     var copy=new SoundSession{Key=source.Key,Path=source.Path,Name=source.Name,Level=level,Output=id,
      Instance="copy/"+id+"/"+source.Key,Muted=muted,Copied=true,Playing=playing.Count!=0};
-    copy.SourceSilent=playing.Count!=0&&playing.All(s=>s.Muted||OutputSilent(s.Output));
+    copy.SourceSilent=playing.Count!=0&&playing.All(s=>s.Muted||s.Level<=0||OutputSilent(s.Output));
     sessions.Add(copy);
     foreach(var original in playing){
      string slot=original.Pid+"/"+id+"/"+rule.Key;
      if(!wanted.Add(slot)||testing)continue;
      ProcessAudio bridge;
-     float scalar=original.Muted||muted||OutputSilent(original.Output)||cap<=0?0:level/(float)cap;
+     float scalar=original.Muted||original.Level<=0||muted||OutputSilent(original.Output)||cap<=0?0:level/(float)cap;
      if(bridges.TryGetValue(slot,out bridge)&&bridge.Failed){
       DateTime retry;
       if(!retries.TryGetValue(slot,out retry))retries[slot]=DateTime.UtcNow.AddSeconds(6);
       else if(DateTime.UtcNow>=retry){bridge.Dispose();bridges.Remove(slot);retries.Remove(slot);bridge=null;}
      }
-     if(bridge==null)bridges[slot]=bridge=new ProcessAudio(original.Pid,id,rule.Key,scalar);
-     bridge.Gain=scalar;
+     if(bridge==null)bridges[slot]=bridge=new ProcessAudio(original.Pid,id,rule.Key,scalar,effects);
+     bridge.Effects=effects;bridge.Gain=scalar;
      copy.Failed|=bridge.Failed;copy.Pending|=!bridge.Ready;
     }
    }
@@ -82,6 +86,101 @@ partial class Ses {
   }
   return true;
  }
+ static string DestinationTarget(AppDestination preference){
+  return outputs.Any(e=>e.Online&&e.Id==preference.Device)?preference.Device:"";
+ }
+ static bool ChooseAppDestination(string key,string name,string device){
+  if(cfg.Paused||key=="system"||IsAppPassive(key))return false;
+  if(!testing&&cfg.Warn&&MixLimit(device==""?ActiveKey:device)>200&&
+   MessageBox.Show(w,name+" · "+P(MixLimit(device==""?ActiveKey:device))+"\n"+
+    T("Yüksek sesli çıkışa devam edilsin mi?","Continue with this loud output?"),"SoundBuff",
+    MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
+  var previous=cfg.AppDestinations.Find(x=>x.Key==key);
+  var choice=new AppDestination{Key=key,Name=name,Device=device,DeviceName=device==""?"":OutputName(device)};
+  if(previous!=null)cfg.AppDestinations.Remove(previous);
+  cfg.AppDestinations.Add(choice);
+  if(!TryPersist()){
+   cfg.AppDestinations.Remove(choice);if(previous!=null)cfg.AppDestinations.Add(previous);return false;
+  }
+  issues.Remove("move:"+key);moves.Remove(key);
+  if(testing)FollowAppDestinations(lastSessions);
+  else PollMixer(allApps:true);
+  return true;
+ }
+ // Re-evaluate only for new processes and connection changes. Do not keep
+ // writing a policy when an application overrides the Windows output.
+ static void FollowAppDestinations(List<SoundSession> sessions){
+  foreach(var pref in cfg.AppDestinations){
+   if(String.IsNullOrEmpty(pref.Key)||pref.Key=="system"||IsAppPassive(pref.Key))continue;
+   var group=sessions.Where(s=>!s.Copied&&s.Key==pref.Key&&s.Pid>0).ToList();
+   if(group.Count==0){if(mixErrors.Count==0)pref.Observed=null;continue;}
+   string target=DestinationTarget(pref);
+   var ids=group.Select(s=>s.Pid).Distinct().OrderBy(id=>id).ToArray();
+   bool playing=group.Any(s=>s.Playing);
+   string fingerprint=target+"|"+String.Join(",",ids);
+   if(pref.Observed==fingerprint||!playing&&pref.Observed==fingerprint+"|idle")continue;
+   try{
+    if(!testing){
+     var valid=ids.Where(pid=>SessionAudio.Matches(pid,pref.Key)).ToArray();
+     if(valid.Length!=ids.Length)continue;
+     var path=AppOutputPolicy.DevicePath(target);
+     var changes=valid.Where(pid=>!String.Equals(AppOutputPolicy.Current(pid),path,StringComparison.OrdinalIgnoreCase)).ToArray();
+     if(changes.Length!=0)AppOutputPolicy.Move(changes,target);
+    }
+    pref.Observed=playing?fingerprint:fingerprint+"|idle";
+    issues.Remove("move:"+pref.Key);
+    moves.Remove(pref.Key);
+    if(playing&&!OnRequestedOutput(sessions,pref.Key,target==""?ActiveKey:target))
+     moves[pref.Key]=new MoveCheck{Target=target,Name=pref.Name,Deadline=DateTime.UtcNow.AddSeconds(3)};
+   }catch(Exception){
+    pref.Observed=fingerprint;
+    MoveError(pref.Key,pref.Name,T("Windows uygulamanın çıkış tercihini kabul etmedi. Aygıtı yeniden seç.","Windows rejected the app output. Select the device again."));
+   }
+  }
+ }
+ sealed class MoveCheck {
+  internal string Target,Name;
+  internal DateTime Deadline;
+  internal int Hits;
+ }
+ static readonly Dictionary<string,MoveCheck> moves=new Dictionary<string,MoveCheck>();
+ static void MoveError(string key,string name,string detail){
+  moves.Remove(key);
+  Report("move:"+key,key,null,name,T("Taşıma uygulanamadı","Move failed"),detail);
+  Notice(detail);ShowFeedback();
+ }
+ static bool OnRequestedOutput(IEnumerable<SoundSession> sessions,string key,string target){
+  var live=sessions.Where(s=>s.Key==key&&s.Playing&&!s.Copied).ToList();
+  return live.Count>0&&live.All(s=>s.Output==target);
+ }
+ static void VerifyMove(List<SoundSession> sessions){
+  foreach(var pair in moves.ToArray()){
+   string key=pair.Key,id="move:"+key;
+   var move=pair.Value;
+   string target=move.Target==""?ActiveKey:move.Target;
+   if(mixErrors.Count==0&&OnRequestedOutput(sessions,key,target)){
+    if(++move.Hits<2)continue;
+    moves.Remove(key);issues.Remove(id);
+    if(sessions.Any(s=>s.Playing&&!s.Copied&&s.Key==key&&s.Level>AppCap(key)))
+     Notice(move.Name+" · "+T("Taşındı. Ses sınırı uygulanamadı, tekrar denenecek.","Moved. Volume limit failed, retrying."));
+    else if(sessions.Any(s=>s.Playing&&!s.Copied&&s.Key==key&&(s.Muted||s.Level==0||OutputSilent(s.Output))))
+     Notice(move.Name+" · "+T("Taşındı. Hedefte ses kapalı veya %0.","Moved. Destination is muted or at 0%."));
+    else Notice(move.Name+" · "+T("Ses seçilen çıkışa taşındı.","Audio moved to the selected output."));
+    continue;
+   }
+   move.Hits=0;
+   if(DateTime.UtcNow<move.Deadline)continue;
+   var source=sessions.Find(s=>s.Key==key&&s.Playing&&!s.Copied&&s.Output!=target);
+   string reason=source==null?T("Taşıma doğrulanamadı","Move unverified"):T("Ses taşınmadı","Audio did not move");
+   string detail=source==null?(mixErrors.Count>0?T("Ses çıkışı okunamadı. Tekrar denenecek.","Cannot read the output. Retrying."):
+    T("Oynatma başlayınca çıkış kontrol edilecek.","The output will be checked once playback starts.")):
+    T("Ses hâlâ ","Audio is still on ")+OutputName(source.Output)+T(" çıkışında. Hedef ",". Target ")+OutputName(target)+
+    T(". Uygulamanın çıkış seçimini kontrol et veya oynatmayı yeniden başlat.",". Check the app’s output selection or restart playback.");
+   if(!issues.ContainsKey(id))Notice(move.Name+" · "+reason);
+   Report(id,key,null,move.Name,reason,detail,source!=null?
+    T("Oynatmayı yeniden başlatmayı dene.","Try restarting playback."):detail);
+  }
+ }
  static string routeNotice;
  static DateTime noticeUntil;
  static void Notice(string message){
@@ -89,9 +188,10 @@ partial class Ses {
   Txt("limitHint").Text=message;Txt("limitHint").ToolTip=message;
  }
  static void Assign(string key,string name,string source,string destination,bool copy){
-  if(cfg.Paused||key=="system")return;
+  if(cfg.Paused||key=="system"||IsAppPassive(key))return;
   if(!String.IsNullOrEmpty(destination)&&!MixOutputs().Any(e=>e.Id==destination)){
-   Notice(T("Aygıt bağlantısı kesildi.","Device disconnected."));return;
+   string message=T("Aygıt bağlantısı kesildi.","Device disconnected.");
+   if(copy)Notice(message);else MoveError(key,name,message);return;
   }
   try{
    var route=RouteFor(key);
@@ -103,23 +203,38 @@ partial class Ses {
    if(copy){
     if(destination=="")targets.Clear();
     else if(!targets.Remove(destination)&&destination!=source)targets.Add(destination);
-    if(!SetCopies(key,name,targets))return;
+    var primary=cfg.AppLevels.Find(p=>p.Key==key&&p.Output==ScopeFor(source)&&p.Linked);
+    AppLevel inherited=null;
+    if(primary!=null&&targets.Contains(destination)&&!cfg.AppLevels.Any(p=>p.Key==key&&p.Output==ScopeFor(destination))){
+     inherited=new AppLevel{Key=key,Name=name,Output=ScopeFor(destination),Level=primary.Level,Limit=primary.Cap,
+      Passive=primary.Passive,Muted=primary.Muted,Linked=true};
+     cfg.AppLevels.Add(inherited);
+    }
+    if(!SetCopies(key,name,targets)){if(inherited!=null)cfg.AppLevels.Remove(inherited);return;}
     Notice(targets.Count==0?T("Kopyalama kapatıldı.","Mirroring stopped."):
      T("Ek çıkış sayısı · ","Additional outputs · ")+targets.Count);
    }else{
     if(!testing){
-     var processes=lastSessions.Where(s=>s.Key==key&&!s.Copied&&s.Pid>0)
-      .Select(s=>s.Pid).Distinct().Where(pid=>SessionAudio.Matches(pid,key)).ToArray();
-     if(processes.Length==0){Notice(T("Uygulamayı açıp ses oynatın.","Play audio in the app first."));return;}
+     PollMixer(allApps:true);
+     var available=lastSessions.Where(s=>s.Key==key&&!s.Copied&&s.Pid>0&&SessionAudio.Matches(s.Pid,key)).ToList();
+     var processes=available.Where(s=>s.Playing||!available.Any(x=>x.Playing))
+      .Select(s=>s.Pid).Distinct().ToArray();
+     if(processes.Length==0){MoveError(key,name,T("Uygulamayı açıp ses oynatın.","Play audio in the app first."));return;}
      AppOutputPolicy.Move(processes,destination);
     }
-    if(route!=null&&!SetCopies(key,name,new string[0]))return;
-    Notice(T("Çıkış atandı. Gerekirse uygulamayı yeniden açın.","Output assigned. Reopen the app if needed."));
+    if(destination==""&&cfg.AppDestinations.RemoveAll(x=>x.Key==key)>0)Persist();
+    if(route!=null&&!SetCopies(key,name,new string[0])){
+     MoveError(key,name,T("Kopyalar kapatılamadı. Çıkışları kontrol et.","Copies could not be stopped. Check the outputs."));return;
+    }
+    issues.Remove("move:"+key);
+    moves[key]=new MoveCheck{Target=destination,Name=name,Deadline=DateTime.UtcNow.AddSeconds(3)};
+    Notice(T("Ses çıkışı kontrol ediliyor…","Checking audio output…"));
    }
    if(destination!="")closedSections.Remove(destination);
    PollMixer();
   }catch(Exception ex){
-   Notice(T("Atama yapılamadı. Windows ses ayarlarını kontrol edin.","Could not assign. Check Windows sound settings."));
+   string message=T("Atama yapılamadı. Windows ses ayarlarını kontrol edin.","Could not assign. Check Windows sound settings.");
+   if(copy)Notice(message);else MoveError(key,name,message);
    Txt("limitHint").ToolTip=ex.Message;
   }
  }
@@ -168,11 +283,12 @@ partial class Ses {
   host.Children.Insert(index,item);
  }
  static void RenderMix(List<SoundSession> sessions,bool failed){
-  if(routeNotice!=null&&DateTime.UtcNow>=noticeUntil){routeNotice=null;generalRow.UpdateGeneral();}
+  if(routeNotice!=null&&DateTime.UtcNow>=noticeUntil)routeNotice=null;
   var host=UI<StackPanel>("appRows");
   var live=UI<StackPanel>("liveRows");
   var past=UI<StackPanel>("historyRows");
   var devices=MixOutputs();
+  generalRow.UpdateHint(devices.Count>1);
   var used=new HashSet<string>();
   var active=new HashSet<string>(sessions.Where(s=>s.Playing&&!s.Copied&&s.Key!="system").Select(s=>s.Key));
   var shown=new HashSet<string>();
@@ -186,7 +302,7 @@ partial class Ses {
    if(!sections.TryGetValue(ep.Id,out group))sections[ep.Id]=group=new DeviceSection(ep.Id);
    PlaceAt(live,group.body,i);
    var rows=sessions.Where(s=>s.Output==ep.Id&&(s.Playing||s.Copied||!active.Contains(s.Key)))
-    .GroupBy(s=>s.Key).Select(g=>g.OrderByDescending(s=>s.Playing).ThenByDescending(s=>s.Copied).First())
+    .GroupBy(s=>s.Key).Select(g=>g.OrderByDescending(s=>s.Playing).ThenByDescending(s=>s.Failed).ThenByDescending(s=>s.Copied).First())
     .OrderBy(s=>s.Key=="system"?2:s.Playing?0:1).ThenBy(s=>s.Name).ToList();
    group.Update(ep,rows.Count,i,mixErrors.Contains(ep.Id));
    int index=0;

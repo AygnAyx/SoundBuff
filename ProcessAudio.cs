@@ -42,7 +42,7 @@ internal sealed class ProcessAudio : IDisposable {
  static int Build(){
   int b;return int.TryParse(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber","") as string,out b)?b:0;
  }
- static Client Activate(uint pid){
+ internal static Client Activate(uint pid){
   var done=new AudioReady();
   IntPtr blob=Marshal.AllocHGlobal(12);
   IAudioActivation pending=null;
@@ -76,6 +76,7 @@ internal sealed class ProcessAudio : IDisposable {
  readonly Thread worker;
  volatile bool ending;
  internal volatile float Gain;
+ internal volatile VoiceOptions Effects;
  internal volatile bool Metering;
  int peak;
  internal float TakePeak(){return Interlocked.Exchange(ref peak,0)/32768f;}
@@ -92,8 +93,8 @@ internal sealed class ProcessAudio : IDisposable {
  internal volatile bool Ready,Failed;
  internal string Error;
  internal long Captured,Written;
- internal ProcessAudio(uint processId,string id,string appKey,float gain){
-  pid=processId;output=id;app=appKey;Gain=gain;
+ internal ProcessAudio(uint processId,string id,string appKey,float gain,VoiceOptions effects=null){
+  pid=processId;output=id;app=appKey;Gain=gain;Effects=effects;
   worker=new Thread(Run){IsBackground=true,Name="SoundBuff output"};
   worker.SetApartmentState(ApartmentState.MTA);worker.Start();
  }
@@ -106,6 +107,7 @@ internal sealed class ProcessAudio : IDisposable {
  void Pump(){
   Client source=null,sink=null;
   object reader=null,writer=null;
+  using(var processor=new VoiceProcessor())
   using(var tick=new AutoResetEvent(false)){
    try{
     if(!SessionAudio.Matches(pid,app))throw new InvalidOperationException("The audio process changed.");
@@ -123,6 +125,7 @@ internal sealed class ProcessAudio : IDisposable {
     iid=typeof(Render).GUID;sink.GetService(ref iid,out writer);
     var target=(Render)writer;
     short[] samples=new short[9600];
+    bool processing=false;
     source.Start();bool started=false;
     while(!ending){
      tick.WaitOne(30);
@@ -144,6 +147,12 @@ internal sealed class ProcessAudio : IDisposable {
        int n=(int)frames*2;
        float scale=Math.Min(1f,Math.Max(0f,Gain));
        if(scale>0&&scale<1)for(int i=0;i<n;i++)samples[i]=(short)(samples[i]*scale);
+       var effects=Effects;
+       if(scale>0&&effects!=null){processor.Apply(samples,n,effects);processing=true;}
+       else if(processing){
+        // Clear delay lines when muting or disabling copy effects.
+        processor.Apply(samples,0,new VoiceOptions());processing=false;
+       }
        IntPtr ptr;target.GetBuffer(frames,out ptr);
        try{if(scale>0)Marshal.Copy(samples,0,ptr,n);}
        finally{target.ReleaseBuffer(frames,scale>0?0u:2u);}

@@ -6,9 +6,11 @@ using System.Windows;
 partial class Ses {
  // Windows-only endpoints can attenuate but cannot boost. The mixer has its
  // own range because the default endpoint may have the lowest ceiling.
+ static bool OutputBoost(Endpoint ep){
+  return ep.Id==ActiveKey?ActiveBoost:managed&&ep.Attached&&!ep.Disabled;
+ }
  static int OutputCap(Endpoint ep){
-  if(ep.Id==ActiveKey)return MaxLevel;
-  return managed&&ep.Attached&&!ep.Disabled?DeviceCap(For(ep.Id)):100;
+  return OutputBoost(ep)?DeviceCap(For(ep.Id)):100;
  }
  static int MixerMaximum(){
   return MixOutputs().Select(OutputCap).DefaultIfEmpty(MaxLevel).Max();
@@ -42,7 +44,8 @@ partial class Ses {
   internal void SetWindows(int n){
    if(Device.Id==ActiveKey)SetSystem(n);
    else if(testing)simulatedLevels[Device.Id]=n;
-   else Master.Access(n,Device.PathId,null,Device.PathId);
+   else if(Master.Access(n,Device.PathId,null,Device.PathId)!=n)
+    throw new InvalidOperationException(T("Windows ses düzeyi değişmedi.","Windows did not accept the volume level."));
   }
  }
  static void WriteGroupGains(List<OutputChange> plan,bool lowering){
@@ -129,6 +132,7 @@ partial class Ses {
     throw;
    }
    foreach(var c in plan){
+    issues.Remove("device:"+c.Device.Id);
     if(!cfg.HoldLevel||c.Profile.LastLevel<0)c.Profile.LastLevel=c.Target;
     if(!cfg.ShareApps)RaiseMaxApps(c.Before,c.Target,c.Device.Id);
    }
@@ -139,6 +143,7 @@ partial class Ses {
    Persist();
   }catch(Exception e){
    if(testing)throw;
+   foreach(var device in devices)OutputError(device.Id,e.Message);
    Open();MessageBox.Show(w,e.Message,"SoundBuff");
   }finally{busy=false;Refresh(true);PollMixer();}
  }

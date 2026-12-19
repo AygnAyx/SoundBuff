@@ -7,15 +7,44 @@ using System.Windows.Automation;
 using System.Windows.Media;
 
 partial class Ses {
+ static AppEditor appEditor;
  static Popup routePopup;
+ static Border AppBadge(string key,string name){
+  var row=appRows.Values.FirstOrDefault(x=>x.AppKey==key);
+  var image=row==null?null:row.BadgeImage;
+  var badge=new Border{Width=34,Height=34,Background=BrushOf("chip"),CornerRadius=new CornerRadius(9),Margin=new Thickness(0,0,9,0)};
+  if(image!=null)badge.Child=AppIconImage(image,23);
+  else badge.Child=new TextBlock{UseLayoutRounding=false,Text=String.IsNullOrEmpty(name)?"♪":System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant(),
+   FontSize=15,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+  return badge;
+ }
+ static void CloseAppDetail(){
+  if(routePopup!=null)routePopup.IsOpen=false;
+  if(appEditor!=null)appEditor.CloseList();
+  appEditor=null;
+  UI<ScrollViewer>("appDetailScroll").Content=null;
+  UI<Border>("appDetail").Visibility=Visibility.Collapsed;
+  UI<Grid>("appVolume").Visibility=appsTab?Visibility.Visible:Visibility.Collapsed;
+ }
+ static void ShowAppDetail(FrameworkElement content){
+  var scroll=UI<ScrollViewer>("appDetailScroll");
+  scroll.Content=content;scroll.ScrollToTop();
+  UI<Grid>("appVolume").Visibility=Visibility.Collapsed;
+  UI<Border>("appDetail").Visibility=Visibility.Visible;
+ }
  static void OpenRoutePicker(Button anchor,string key,string name,string from){
   if(routePopup!=null)routePopup.IsOpen=false;
-  var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Bottom,HorizontalOffset=-300,VerticalOffset=5,AllowsTransparency=true,StaysOpen=false};
-  var face=BuildRoutePicker(key,name,from,delegate{popup.IsOpen=false;});
-  popup.Child=face;
+  var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Bottom,HorizontalOffset=-280,VerticalOffset=5,AllowsTransparency=true,StaysOpen=false};
+  popup.Child=BuildRoutePicker(key,name,from,delegate{popup.IsOpen=false;});
   popup.Closed+=delegate{if(routePopup==popup)routePopup=null;};
-  popup.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape){popup.IsOpen=false;e.Handled=true;}};
+  popup.PreviewKeyDown+=(sender,e)=>{if(e.Key==System.Windows.Input.Key.Escape){popup.IsOpen=false;e.Handled=true;}};
   routePopup=popup;popup.IsOpen=true;
+ }
+ static void OpenAdvanced(string key,string name,string output){
+  var primary=lastSessions.Where(x=>x.Key==key&&!x.Copied).OrderByDescending(x=>x.Playing).ThenByDescending(x=>x.Output==output).FirstOrDefault();
+  appEditor=new AppEditor(key,name,primary==null?output:primary.Output);
+  ShowAppDetail(appEditor.Root);
+  PollMic(true);appEditor.Refresh();
  }
  static Border BuildRoutePicker(string key,string name,string from,Action close){
   var active=lastSessions.Where(s=>s.Key==key&&!s.Copied).OrderByDescending(s=>s.Playing).ToList();
@@ -26,7 +55,13 @@ partial class Ses {
   bool supported=ProcessAudio.Supported;
   var root=new StackPanel();
   var label=new TextBlock{Text=name,FontSize=15,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(4,0,2,3)};
-  root.Children.Add(label);
+  var heading=new DockPanel{Margin=new Thickness(0,0,0,6)};
+  var advanced=new Button{Name="appAdvanced",Content=T("Gelişmiş ayarlar","Advanced settings"),Height=30,FontSize=12,
+   Padding=new Thickness(10,0,10,0),Foreground=BrushOf("accent"),Background=BrushOf("tint")};
+  DockPanel.SetDock(advanced,Dock.Right);heading.Children.Add(advanced);
+  heading.Children.Add(AppBadge(key,name));
+  label.VerticalAlignment=VerticalAlignment.Center;label.ToolTip=name;
+  heading.Children.Add(label);root.Children.Add(heading);
   root.Children.Add(new TextBlock{Text=T("Taşı yalnızca seçilen çıkışı kullanır. Kopyala mevcut sesi koruyup bir çıkış ekler.","Move uses only the selected output. Copy adds another output."),
    FontSize=12,Foreground=BrushOf("sub"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,0,3,9)});
   var list=new StackPanel();
@@ -64,11 +99,18 @@ partial class Ses {
   var reset=new Button{Content=T("Sistem varsayılanına dön","Follow system default"),Margin=new Thickness(0,6,0,0),Height=34,Padding=new Thickness(0)};
   reset.Click+=delegate{close();Assign(key,name,source,"",false);};
   root.Children.Add(reset);
+  if(IsAppPassive(key)){
+   foreach(UIElement control in root.Children)if(control!=heading)control.IsEnabled=false;
+   ((TextBlock)root.Children[1]).Text=T("Pasif · Denetimi Gelişmiş ayarlar’dan açabilirsin.","Paused · Resume control in Advanced settings.");
+  }
   var card=new Border{Child=root,Width=352,Padding=new Thickness(12),CornerRadius=new CornerRadius(16),
    Background=BrushOf("bg"),BorderBrush=BrushOf("line"),BorderThickness=new Thickness(1)};
   foreach(System.Collections.DictionaryEntry entry in w.Resources)card.Resources[entry.Key]=entry.Value;
   System.Windows.Documents.TextElement.SetForeground(card,BrushOf("ink"));
   System.Windows.Documents.TextElement.SetFontFamily(card,new FontFamily("Segoe UI"));
+  advanced.Click+=delegate{
+   close();OpenAdvanced(key,name,source);
+  };
   return card;
  }
 }
