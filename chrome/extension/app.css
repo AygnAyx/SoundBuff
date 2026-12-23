@@ -1,0 +1,4 @@
+body{width:min(630px,100%);margin:5vh auto;font-size:14px}header strong{font-size:23px}h1{margin:28px 0 15px;font-size:24px}h2{font-size:16px;margin:0}section{padding:21px;margin-bottom:15px}p{margin:9px 0 0;line-height:1.6;font-size:14px}.actions{margin-top:20px;flex-wrap:wrap}button{font-size:14px;padding:10px 17px}dialog{max-width:390px;padding:24px}#result{padding:10px;text-align:center;color:var(--mint)}#result:not(:empty){background:var(--card);border-radius:10px;position:sticky;bottom:15px}
+#legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;margin:16px 0}
+#legend div{display:grid;place-items:center;gap:6px;font-size:12px;color:var(--sub)}
+#legend canvas{width:34px;height:34px}

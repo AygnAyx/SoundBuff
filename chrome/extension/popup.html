@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><title>SoundBuff</title>
+<link rel="stylesheet" href="style.css">
+<body class="popup compact">
+<header><img src="logo-128.png" width="30" alt=""><strong>Soun<span>dB</span>uff</strong>
+ <div class="platforms">
+  <button id="windowsButton" aria-label="Windows bağlantısı" title="Windows bağlantısı">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>
+  </button>
+  <button id="androidButton" aria-label="Android bağlantısı" title="Android bağlantısı">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M1 19a11 11 0 0 1 5.1-9.4L3.7 5.4a.65.65 0 0 1 1.13-.65l2.4 4.2a11 11 0 0 1 9.54 0l2.4-4.2a.65.65 0 0 1 1.13.65l-2.4 4.2A11 11 0 0 1 23 19Zm6-4a1.1 1.1 0 1 0 0-2.2A1.1 1.1 0 1 0 7 15Zm10 0a1.1 1.1 0 1 0 0-2.2A1.1 1.1 0 1 0 17 15Z"/></svg>
+  </button>
+ </div>
+ <button id="topPrefs" class="ico" title="Ayarlar" aria-label="Ayarlar" data-view="prefs"><i data-icon="gear"></i></button>
+ <button id="power"></button>
+</header>
+<nav><button data-view="home" class="active"><i data-icon="speaker"></i>Genel</button><button data-view="tabs"><i data-icon="tabs"></i>Sekmeler<span id="count" hidden></span></button><button data-view="prefs"><i data-icon="gear"></i>Ayarlar</button></nav>
+<div id="toast" role="status" hidden></div>
+<button id="recordBanner" hidden></button>
+<main id="home">
+<section id="hero">
+ <div class="row title"><b>Chrome sesi</b><small id="scope"></small></div>
+ <div id="stage">
+   <div id="bars"></div>
+   <button id="minus" aria-label="Sesi azalt"><i data-icon="minus"></i></button>
+   <div class="readout"><strong id="value">%100</strong><small id="db"></small></div>
+   <button id="plus" aria-label="Sesi artır"><i data-icon="plus"></i></button>
+ </div>
+ <div id="master"></div>
+ <div class="actions">
+  <button id="mute"></button><button id="record"></button><button id="pause" hidden></button>
+ </div>
+ <div id="plan" hidden>
+   <div class="row planHeading"><b id="planTitle">Kayıt</b><button class="link" id="cancel">Vazgeç</button></div>
+   <div id="recordSteps" class="steps">
+     <button data-step="choose">Sekmeler</button><button data-step="microphone">Mikrofon</button><button data-step="format">Kayıt sesi</button>
+   </div>
+   <div id="choose" class="stepBody"><div id="choices"></div></div>
+   <div id="microphone" class="stepBody" hidden>
+   <label id="micRow"><span><i data-icon="mic"></i>Mikrofon</span><input id="mic" type="checkbox"></label>
+   <label id="inputRow">Ses girişi<select id="micInput"></select></label>
+   <button class="link" id="micAccess">Mikrofonu ayarla<i data-icon="arrow"></i></button>
+   <p id="micNote"></p></div>
+   <div id="format" class="stepBody" hidden>
+     <div id="recordSound" class="soundMode" role="radiogroup" aria-label="Kaydedilecek sekme sesi"></div>
+     <small id="recordInfo">WebM · 192 kb/sn · En fazla 256 MB</small>
+   </div>
+   <div class="row stepFoot" id="recFoot"><small id="chosen"></small></div>
+ </div>
+</section>
+<section id="mixCard" class="flat">
+ <button id="mixToggle" aria-expanded="false"><i data-icon="eq"></i>Karıştırıcı<small id="mixLabel"></small><i data-icon="arrow"></i></button>
+ <div id="mixer" hidden></div>
+</section>
+<section id="guard" class="row">
+ <button class="bare" id="openGuard"><i data-icon="shield"></i>Ani ses koruması<small id="guardName"></small><i data-icon="arrow"></i></button>
+ <input id="protect" aria-label="Ani ses koruması" type="checkbox">
+</section>
+<section id="current"></section>
+<button id="expand" class="resize"><i data-icon="expand"></i>Genişlet</button>
+<div id="hint"></div>
+</main>
+<main id="tabs" hidden>
+<div class="heading">Sekme karıştırıcısı<small class="stat" id="listNote"></small></div>
+<div id="tabList"></div>
+<button class="wide" id="allTabs"><i data-icon="plus"></i>Tüm sekmeler</button>
+</main>
+<main id="prefs" hidden>
+ <div id="prefMenu"></div>
+ <button id="prefBack" class="bare" hidden><i data-icon="back"></i><span></span></button>
+ <section id="appearance">
+   <b id="layoutTitle">Açılış görünümü</b>
+   <div class="layouts" role="radiogroup" aria-labelledby="layoutTitle">
+     <label><input type="radio" name="layout" value="compact"><i data-icon="small"></i>Her zaman küçük</label>
+     <label><input type="radio" name="layout" value="expanded"><i data-icon="wide"></i>Her zaman geniş</label>
+     <label><input type="radio" name="layout" value="last"><i data-icon="history"></i>Son görünümü hatırla</label>
+   </div>
+ </section>
+
+ <section class="rows" id="protection">
+  <label>Ani ses koruması<input type="checkbox" id="guardOn"></label>
+  <label>Koruma modu<select id="mode"></select></label>
+  <p id="guide"></p>
+ </section>
+ <section id="generalPrefs" class="rows">
+  <label>Site ayarlarını hatırla<input type="checkbox" id="remember"></label>
+  <label>Yeni sekme seviyesi<select id="initial"></select></label>
+  <label>Ses adımı<select id="step"></select></label>
+ </section>
+ <div id="connections">
+  <section id="windowsCard">
+   <div class="row platformTitle"><b>Windows</b><small id="windowsStatus" role="status"></small></div>
+   <p id="windowsInfo"></p>
+   <label>Otomatik bağlan<input type="checkbox" id="windowsLink"></label>
+   <div class="actions"><button id="windowsAction"></button><button id="windowsDownload"><i data-icon="external"></i>Windows için indir</button></div>
+  </section>
+  <section id="androidCard">
+   <div class="row platformTitle"><b>Android</b><small>Hazırlanıyor</small></div>
+   <p>Android uygulaması henüz kullanıma sunulmadı. Bağlantı hazır olduğunda buradan eşleştirebilirsin.</p>
+  </section>
+  <small class="privacyNote">Sekme ve uygulama adları ile ses düzeyleri bu bilgisayarda paylaşılır. Gizli sekmeler paylaşılmaz.</small>
+ </div>
+ <section id="recordPrefs" class="rows">
+  <label>Tek tıkla kaydı başlat<input type="checkbox" id="instant"></label>
+  <label>Varsayılan olarak mikrofonu ekle<input type="checkbox" id="withMic"></label>
+  <div class="defaultMode"><b>Varsayılan kayıt sesi</b>
+    <div id="defaultSound" class="soundMode" role="radiogroup" aria-label="Varsayılan kayıt sesi"></div>
+  </div>
+  <p>Tek tıkla kayıt açıkken seçili sekme ve varsayılan kaynaklar hemen kaydedilir.</p>
+ </section>
+ <div id="sitePrefs">
+  <section class="rows" id="saved"></section>
+  <button id="addSite" class="wide"><i data-icon="plus"></i>Site ekle</button>
+ </div>
+ <section id="backupPrefs" class="rows">
+  <button class="wide" id="appPage"><i data-icon="external"></i>Uygulama sayfası ve yedekleme</button>
+  <button id="reset" class="link danger">Ayarları sıfırla</button>
+ </section>
+</main>
+<button id="shrink" class="resize"><i data-icon="collapse"></i>Daralt</button>
+<dialog id="dialog"><div class="row"><b id="dialogTitle"></b><button class="ico" id="close" aria-label="Kapat"><i data-icon="close"></i></button></div><div id="dialogBody"></div><p id="dialogMessage" role="status"></p></dialog>
+<script type="module" src="popup.js"></script></body></html>

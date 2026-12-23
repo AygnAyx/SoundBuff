@@ -244,7 +244,8 @@ partial class Ses{
   Func<string,string[]> captions=id=>UI<StackPanel>(id).Children.OfType<Grid>().Select(row=>row.Children.OfType<TextBlock>().First().Text).ToArray();
   Assert(Txt("controlTitle").Text=="Ses düzeyi"&&UI<Border>("controlCard").IsVisible&&w.FindName("volumeTab")==null&&
    captions("controls").SequenceEqual(new[]{"Yüksek ses uyarısı","Windows sesiyle eşitle","Genel üst sınır","Ses adımı"}),"volume grouped under application");
-  Assert(captions("rows").SequenceEqual(new[]{"Windows ile başlat","Öncelikli çıkış","Dil","Açık tema"})&&UI<StackPanel>("rows").Children.Count==4,"no status row or duplicate toggles");
+  Assert(captions("rows").SequenceEqual(new[]{"Windows ile başlat","Bağlantılar","Ayar yedeği","Öncelikli çıkış","Dil","Açık tema"})&&UI<StackPanel>("rows").Children.Count==6,"no status row or duplicate toggles");
+  TestConnections();
   Btn("recordingTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("recordingSettings");
   Assert(section==Section.Recording&&Btn("recordingTab").Content.ToString()=="Kayıt"&&
    UI<Border>("controlCard").IsVisible&&!UI<Border>("updatesPanel").IsVisible&&
@@ -1165,6 +1166,14 @@ partial class Ses{
   string player=@"exe:c:\program files\windows media player\wmplayer.exe";
   PutLevel("*",player,"Windows Media Player",50);
   PutLevel("*",edge,"Microsoft Edge",125);balance();Shot("apps");Shot("appsAt755");
+  browser=new ChromeState{active=true,master=100,tabs=new[]{new ChromeItem{id=2,title="YouTube · Music",host="youtube.com",level=120,cap=500},new ChromeItem{id=3,title="Podcast",host="example.org",level=70,cap=500}}};
+  chromeSend=new System.Collections.Concurrent.BlockingCollection<string>();
+  PaintChrome();balance();Assert(row.Reading==P(100),"Chrome mirrors extension");
+  Shot("chrome-mixer");
+  row.bar.Value=AppPosition(75);
+  string msg;
+  Assert(chromeSend.TryTake(out msg)&&msg.Contains("\"master\":75")&&chrome.Raw==1&&File.ReadAllText(ManagedFile)==masterOnly,"only one Chrome gain");
+  chromeSend=null;browser=null;PaintChrome();balance();
   Assert(UI<Grid>("historyHeading").IsVisible&&UI<StackPanel>("historyRows").Children.Count==2&&sections[first].rows.Children.OfType<Grid>().Count()==3,"history follows active sessions");
   Assert(appRows[edge].root.Parent==UI<StackPanel>("historyRows")&&appRows["system"].root.Parent==sections[first].rows,"system sounds above saved apps");
   var resumed=new SoundSession{Key=edge,Name="Microsoft Edge",Output=first,Playing=true,Raw=1,Instance="f",Write=n=>{}};
@@ -1976,7 +1985,7 @@ partial class Ses{
  }
  static void Tests(){
   CheckFileRetry();
-  CheckLayoutMigration();
+  CheckLayoutMigration();CheckTransfers();CheckChrome();
   WriteBuildIcon();
   w.Opacity=0;w.ShowActivated=false;w.ShowInTaskbar=false;
   Assert(Position(0)==0&&Position(100)==100&&Position(1000)==200,"range");
@@ -2018,7 +2027,7 @@ partial class Ses{
   Assert(Level==967&&Directory.GetFiles(dir,"*.bak").Length==1,"migration");
   Assert(File.ReadAllText(profile).Contains("19.709"),"peace preserved");
   cfg.Warn=false;ApplyLevel(967,false);Assert(Level==967,"high level");Shot("boost");
-  CheckGuard();CheckSound();CheckNavigation();
+  Persist();CheckProfileImport();CheckGuard();CheckSound();CheckNavigation();
   double pos=slider.Value;string beforeMute=File.ReadAllText(ManagedFile);
   ToggleMute();Shot("mutedBoost");
   Assert(Txt("value").Text==P(0)&&Txt("hint").Text.Contains(P(967))&&slider.Value==pos&&slider.Opacity==.45,"muted boost");

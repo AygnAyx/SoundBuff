@@ -1,0 +1,11 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>SoundBuff · Mikrofon</title>
+<link rel="stylesheet" href="style.css"><body style="margin:10vh auto">
+<header><img src="logo-128.png" width="32" alt=""><strong>Soun<span>dB</span>uff</strong></header>
+<section><b id="heading">Mikrofon erişimi</b>
+<p id="why">Chrome izin istediğinde mikrofon erişimine izin ver. Deneme bitince mikrofon hemen kapatılır. Ses kaydedilmez.</p>
+<label>Ses girişi<select id="device"></select></label>
+<button class="wide accent" id="allow">İzin ver ve denetle</button>
+<p id="result" role="status"></p>
+<button class="wide" id="settings" hidden>Chrome mikrofon ayarları</button>
+<button class="wide" id="back">Sekmeye dön</button>
+</section><script type="module" src="permission.js"></script></body></html>

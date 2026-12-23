@@ -381,7 +381,7 @@ partial class Ses {
   int n=At(slider.Value);dragging=false;ApplyLevel(n,false);
  }
  static void Bind(){
-  ShowBrand(Txt("brandName"));
+  ShowBrand(Txt("brandName"));BindConnections();
   w.SourceInitialized+=delegate{ApplyWindowIcons();};
   w.ContentRendered+=delegate{ApplyWindowIcons();};
   UI<Grid>("titleBar").MouseLeftButtonDown+=(s,e)=>{if(!e.Handled&&e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)w.DragMove();};
@@ -404,7 +404,7 @@ partial class Ses {
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
   Btn("checkUpdates").Click+=async delegate{await CheckUpdates();};
-  Btn("back").Click+=delegate{Page(false);};
+  Btn("back").Click+=delegate{if(section==Section.Connections)ConnectionBack();else Page(false);};
   Btn("recordingTab").Click+=delegate{section=Section.Recording;Page(true);};
   Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;foregroundKeys=false;Page(true);};
   Btn("keyboardMode").Click+=delegate{foregroundKeys=false;UI<ScrollViewer>("settingsBody").ScrollToTop();Rows();};
@@ -424,6 +424,7 @@ partial class Ses {
    if(plan!=null&&!plan.Hidden&&!plan.Folded&&!(e.OriginalSource is TextBox)&&e.Key==System.Windows.Input.Key.Escape){CloseRecordingPlan();e.Handled=true;return;}
    if(e.Key!=System.Windows.Input.Key.Escape||e.OriginalSource is TextBox)return;
    if(AskingToUnmute)EndPrompt();
+   else if(section==Section.Connections&&UI<StackPanel>("options").IsVisible)ConnectionBack();
    else if(appEditor!=null&&appEditor.ListOpen)appEditor.CloseList();
    else if(UI<Border>("appDetail").IsVisible)CloseAppDetail();
    else Page(UI<Grid>("management").IsVisible);
@@ -510,7 +511,7 @@ partial class Ses {
    w.Activated+=delegate{panel.Dismiss();Refresh(false);Discover();if(startWithWindows!=null&&startWithWindows.IsVisible)ReadStartup();};
    if(testing){Tests();return;}
    listener=System.Threading.ThreadPool.RegisterWaitForSingleObject(showEvent,delegate(object state,bool timed){w.Dispatcher.BeginInvoke(new Action(Open));},null,-1,false);
-   Tray();StartHotkeys();panel.Start();UpdateIndicator();
+   Tray();StartHotkeys();panel.Start();UpdateIndicator();StartChrome();
    if(!cfg.SetupDone||args.Contains("--setup"))Choose();
    else if(args.Contains("--startup"))new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
    else {
@@ -519,7 +520,8 @@ partial class Ses {
     if(args.Contains("--settings"))Page(true);
    }
    app.Run();
-   listener.Unregister(null);showEvent.Dispose();
+   StopChrome(false);listener.Unregister(null);showEvent.Dispose();
+   if(restartAfterImport)System.Diagnostics.Process.Start(typeof(Ses).Assembly.Location,"--settings");
   }catch(Exception e){if(testing)File.WriteAllText("result.txt",e.ToString());else MessageBox.Show(e.Message,"SoundBuff");}
  }
 }

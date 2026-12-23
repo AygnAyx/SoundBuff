@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SoundBuff · Uygulama</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
+<body><header><img src="logo-128.png" alt="" width="42"><strong>Soun<span>dB</span>uff</strong><small id="version"></small></header>
+<h1>Uygulama</h1>
+<section><div class="row"><h2>Tercihler ve siteler</h2><output id="amount"></output></div>
+<p>Ses seviyelerini, ekolayzer ayarlarını, kayıt tercihlerini ve site profillerini bir JSON dosyasına kaydet. Dosyada site adları ve seçtiğin ses aygıtlarının kimlikleri yer alır.</p>
+<div class="actions"><button id="backup" class="accent">Ayarları dışa aktar</button><button id="import">Yedekten yükle</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+<p>İçe aktarma mevcut ayarların yerini alır.</p>
+</section>
+<section><h2>Araç çubuğu simgesi</h2><div id="legend"></div><p>Simgenin rengi sekmenin ses seviyesini gösterir. Kayıt sırasında simgeye kırmızı bir nokta eklenir.</p></section>
+<section><h2>Ses kontrolü</h2>
+<p>Bir sekmeyi bağlamak için o sekmede SoundBuff simgesine tıkla. Genel çubuk bağlı sekmelerin seviyelerini aynı oranda değiştirir. Her sekmenin üst sınırı korunur. Alt çubuk yalnızca o sekmeyi değiştirir.</p>
+<p>Pasif modda her iki seviye de %100 ile sınırlanır. Aktif moda dönünce önceki yüksek seviyeler yeniden kullanılabilir.</p>
+<p>Kayıt bölümünde sekmeleri seç. Mikrofon eklemek için Mikrofon adımından bir giriş seç. Yalnızca sekmeleri kaydetmek için mikrofon izni gerekmez. İndirilen WebM dosyalarını tarayıcının indirmelerinde bulabilirsin.</p></section>
+<section><div class="row"><h2>Varsayılan ayarlar</h2><button class="stop" id="reset">Ayarları sıfırla</button></div><p>Site profillerini ve tercihleri kaldırır. İndirilen kayıtlar korunur.</p></section>
+<dialog><h2 id="question"></h2><div class="actions"><button id="no">Vazgeç</button><button class="accent" id="yes">Onayla</button></div></dialog>
+<div role="status" id="result"></div>
+<script src="app.js" type="module"></script></body></html>

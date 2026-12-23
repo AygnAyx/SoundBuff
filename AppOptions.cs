@@ -13,7 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 [assembly: AssemblyProduct("SoundBuff")]
 [assembly: AssemblyTitle("SoundBuff")]
 
@@ -72,6 +72,8 @@ partial class Ses {
    }
   };
   Row(T("Windows ile başlat","Start with Windows"),startWithWindows);
+  ChromeOption();
+  TransferOptions();
   DrawUpdates();
   PreferredRow();
  }

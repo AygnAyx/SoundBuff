@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -121,6 +121,7 @@ partial class Ses {
   UpdateIndicator();
   UI<Border>("recordHeader").Visibility=live?Visibility.Visible:Visibility.Collapsed;
   Txt("brandName").Visibility=live?Visibility.Collapsed:Visibility.Visible;
+  UI<StackPanel>("platformButtons").Visibility=Txt("brandName").Visibility;
   if(live){
    Btn("recordStop").IsEnabled=!take.Stopping;
    Tip("recordStop",T("Kaydı bitir ve kaydet","Stop and save recording"));

@@ -18,6 +18,7 @@ public class Preferences {
  public bool ShouldSerializeLeftDouble(){return LeftDouble!=MiniTarget.Auto;}
  public bool ShouldSerializeRightDouble(){return RightDouble!=MiniTarget.Auto;}
  public MiniAction LeftAction=MiniAction.Device,RightAction=MiniAction.Mixer;
+ public bool ChromeEnabled=true;
  public bool SetupDone,Calls,HoldLevel,Paused;
  public string UpdateSource="",PreferredOutput="";
  public int CommonLevel=-1;
@@ -71,7 +72,7 @@ public class Preferences {
 partial class Ses {
  static Preferences cfg=new Preferences();
  static string prefs;
- enum Section { App, Recording, Sound, Devices, Meters, Floating, Shortcuts, Mic }
+ enum Section { App, Recording, Sound, Devices, Meters, Floating, Shortcuts, Mic, Connections }
  static bool miniButtons,foregroundKeys;
  static bool shortcutsTab{get{return section==Section.Shortcuts;}}
  static Section section;
@@ -106,6 +107,7 @@ partial class Ses {
  }
  static void Persist(){TryPersist();}
  static bool TryPersist(){
+  if(restartAfterImport)return true;
   try{
    cfg.ButtonLayout=1;
    Directory.CreateDirectory(Path.GetDirectoryName(prefs));
@@ -381,7 +383,7 @@ partial class Ses {
   CancelCapture();
   string[] tabs={"appTab","recordingTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab","micSettingsTab"};
   for(int i=0;i<tabs.Length;i++){
-   var tab=Btn(tabs[i]);bool selected=(int)section==i;
+   var tab=Btn(tabs[i]);bool selected=(int)section==i||i==0&&section==Section.Connections;
    tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
   }
   UI<Border>("micMenu").Visibility=section==Section.Mic?Visibility.Visible:Visibility.Collapsed;
@@ -405,11 +407,14 @@ partial class Ses {
   ((StackPanel)body.Content).InvalidateMeasure();
   body.InvalidateMeasure();
   UI<Border>("updatesPanel").Visibility=section==Section.App?Visibility.Visible:Visibility.Collapsed;
-  UI<Border>("standardPanel").Visibility=devicesTab||soundTab?Visibility.Collapsed:Visibility.Visible;
+  UI<StackPanel>("connectionCards").Visibility=section==Section.Connections?Visibility.Visible:Visibility.Collapsed;
+  UI<Border>("standardPanel").Visibility=devicesTab||soundTab||section==Section.Connections?Visibility.Collapsed:Visibility.Visible;
   UI<StackPanel>("devicePanel").Visibility=devicesTab?Visibility.Visible:Visibility.Collapsed;
   UI<Grid>("soundCards").Visibility=soundTab?Visibility.Visible:Visibility.Collapsed;
   Txt("info").Visibility=section==Section.Mic||section==Section.Meters||floatingTab?Visibility.Visible:Visibility.Collapsed;
   rowGroup="rows";
+  ChromeStatus();
+  if(section==Section.Connections)return;
   if(section==Section.Mic){MicrophoneRows();return;}
   if(shortcutsTab){KeyboardRows();return;}
   if(floatingTab&&miniButtons){

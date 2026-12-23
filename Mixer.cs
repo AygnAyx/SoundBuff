@@ -109,7 +109,7 @@ partial class Ses {
   UI<StackPanel>("generalDetails").Visibility=enabled||micTab?Visibility.Collapsed:Visibility.Visible;
   UI<Grid>("appVolume").Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
   MixerLabels();
-  if(enabled){generalRow.UpdateGeneral();RenderMix(lastSessions,false);PollMixer();}
+  if(enabled){PaintChrome();generalRow.UpdateGeneral();RenderMix(lastSessions,false);PollMixer();}
   else{SaveMix();PollMixer();}
  }
  static void MixerState(){
@@ -179,7 +179,7 @@ partial class Ses {
   var rules=cfg.AppLevels.Where(x=>(cfg.ShareApps==(x.Output=="*")||x.Cap<1000)&&!passiveKeys.Contains(x.Key)).ToList();
   // A new Windows session can open on any endpoint, including while hidden.
   bool capped=!cfg.Paused&&rules.Any(r=>r.Cap<1000);
-  if(take!=null&&!take.Done||ChoosingApps)allApps=true;
+  if(take!=null&&!take.Done||ChoosingApps||WatchingApps)allApps=true;
   bool showing=appsTab&&w.IsVisible&&(UI<Grid>("appVolume").IsVisible||UI<Border>("appDetail").IsVisible)&&w.WindowState!=WindowState.Minimized;
   bool floating=panel!=null&&panel.MixerOpen;
   bool home=!appsTab&&w.IsVisible&&w.WindowState!=WindowState.Minimized&&UI<ScrollViewer>("outputScroll").IsVisible;
@@ -189,7 +189,7 @@ partial class Ses {
   if(cfg.Paused||!copying)StopCopies();
   if(cfg.Paused){
    mixer.Reset();
-   if(!home)return;
+   if(!home&&!WatchingApps)return;
    rules.Clear();copying=false;
   }
   if(!cfg.Paused&&(cfg.AppDestinations.Any(x=>!passiveKeys.Contains(x.Key))||moves.Any(m=>DateTime.UtcNow<m.Value.Deadline.AddSeconds(1))))allApps=true;
@@ -234,6 +234,8 @@ partial class Ses {
    if(!cfg.Paused&&cfg.AppDestinations.Count>0)FollowAppDestinations(readings);
    if(copying)AppendCopies(readings);
    lastSessions=readings;
+   if(WatchingApps)ShareWindows(readings);
+   if(ChromeConnected&&showing)PaintChrome();
    if(!cfg.Paused&&(home||showing||floating||allApps))InspectMix(readings,limits);
    if(appEditor!=null)appEditor.Refresh();
    if(!monitor)mixer.ReleaseMeters();
@@ -435,7 +437,8 @@ partial class Ses {
   int requestedValue,appLimit=1000;
   bool passive;
   internal readonly Border passiveDot=PassiveBadge(true);
-  int RowLimit(){return Math.Min(appLimit,MixLimit(output));}
+  bool fromChrome;
+  int RowLimit(){return fromChrome&&ChromeConnected?(browser.active?1000:100):Math.Min(appLimit,MixLimit(output));}
   readonly TextBlock[] ticks=new TextBlock[3];
   internal string Reading{get{return amount.Text;}}
   internal readonly TextBlock deviceLabel;
@@ -607,6 +610,10 @@ partial class Ses {
     }
     mixWarnings.Add(output+key);
    }
+   if(fromChrome){
+    if(ChromeConnected)SendMaster(DisplayVolume(n),toggle?!muted:muted);
+    return;
+   }
    if(!toggle)SetLimitIssue(key,output,title,requestedValue,limit,appLimit);
    bool? state=existing==null?(bool?)null:existing.Muted;
    if(toggle){muted=!muted;state=muted;}
@@ -636,6 +643,8 @@ partial class Ses {
    title=s==null?r.Name:s.Name;
    string label=key=="system"?T("Sistem sesleri","System sounds"):title;
    muted=s!=null?s.Muted:r.Muted==true;sourceSilent=s!=null&&s.SourceSilent;
+   fromChrome=LinkedChrome(s);
+   if(fromChrome)muted=browser.muted;
    UpdateDot(s);
    MixIssue gainIssue;
    unverified=s!=null&&!s.Copied&&issues.TryGetValue("gain:"+output,out gainIssue)&&gainIssue.Key==key;
@@ -681,12 +690,17 @@ partial class Ses {
     ticks[0].Text=P(0);ticks[1].Text=P(100);ticks[2].Text=P(1000);
     int actual=MixLimit(output),cap=Math.Min(actual,appLimit);
     int shown=s==null?Math.Min(cap,r.Target):Math.Min(actual,s.Level);
+    if(fromChrome){
+     actual=cap=RowLimit();shown=browser.master<=100?browser.master:BoostRaw(browser.master);
+     appLimit=1000;unverified=false;
+    }
     if(compact)bar.Maximum=AppPosition(Math.Max(shown,Math.Max(1,cap)));
     bar.IsEnabled=cap>0&&!copyUnavailable&&!passive;
     ToolTipService.SetShowOnDisabled(bar,true);
     bar.ToolTip=passive?T("Gelişmiş ayarlardan ses denetimini aç.","Resume volume control in advanced settings."):
      (appLimit<actual?T("Uygulama sınırı ","App limit "):T("Çıkış sınırı ","Output limit "))+P(cap)+
      (r!=null&&r.Level>cap?T("  ·  Kayıtlı ","  ·  Saved ")+P(r.Level):"");
+    if(fromChrome)bar.ToolTip=T("Chrome genel sesi · Bağlı sekmeler\nWindows çıkışı ","Chrome volume · Linked tabs\nWindows output ")+(s.Muted?T("sessiz","muted"):P(s.Level));
     if(!compact)limits.Update(appLimit,output,passive||copyUnavailable?1000:cap);
     bar.Value=copyUnavailable?0:AppPosition(shown);Paint();
     if(copyUnavailable)mute.IsEnabled=false;

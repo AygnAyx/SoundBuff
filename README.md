@@ -1,4 +1,4 @@
-# SoundBuff
+﻿# SoundBuff
 
 <img src="SoundBuff-Logo.svg" width="88" alt="SoundBuff">
 
@@ -15,6 +15,28 @@ Windows x64 ve .NET Framework 4.8 gerekir. İlk kullanımda SoundBuff.exe dosyas
 **Ayarlar → Uygulama → Güncellemeler** satırındaki **Denetle** düğmesi GitHub üzerinden son kararlı sürümü sorgular. GitHub hesabı gerekmez. Denetim yalnızca düğmeye bastığınızda çalışır. Yeni sürüm varsa **Sürümü aç** ile GitHub indirme sayfasına gidin.
 
 Güncellemek için devam eden kaydınızı kaydedin, sistem tepsisindeki SoundBuff menüsünden **Çıkış** seçeneğini kullanın ve eski EXE dosyasını indirdiğiniz sürümle değiştirin. Kullanıcı ayarları ayrı saklanır.
+
+## Ayarları aktarma
+
+**Ayarlar → Uygulama → Ayar yedeği** satırından XML dosyası dışa aktarabilir veya geri yükleyebilirsiniz. Yedek uygulama ve aygıt tercihlerini, ses profillerini, kısayolları ve kayıt ayarlarını içerir. Dosyada uygulama yolları ve aygıt adları bulunabilir. Ses kayıtları dosyaya eklenmez. Windows başlangıç kısayolu, kurulum, güncelleme kaynağı ve Chrome bağlantı izni bu bilgisayarda korunur.
+
+Kayıt sürerken içe aktarma yapılmaz. Onaydan sonra önceki ayarlar `%LOCALAPPDATA%\SesArti\preferences.xml.before-import.bak` dosyasına yazılır ve SoundBuff yeniden başlar. Geri dönmek için bu .bak dosyasını içe aktarabilirsiniz.
+
+## Chrome uzantısı ve bağlantılar
+
+[Chrome 0.4.0 indir](https://github.com/AygnAyx/SoundBuff-Releases/releases/download/v1.3.0/SoundBuff-Chrome-0.4.0.zip) · [Uzantının kaynak kodu ve kullanım kılavuzu](chrome/README.md)
+
+Uzantı kendi başına da çalışır. Sekme seslerini ayrı ayrı ayarlayabilir, ses profili ve çıkış aygıtı seçebilir, mikrofonla birlikte kayıt yapabilirsiniz.
+
+1. Windows 1.3.0 sürümünde üst çubuktaki Chrome simgesinden veya **Ayarlar → Uygulama → Bağlantılar** bölümünden **Uzantıyı indir ve kurulumu hazırla** düğmesine basın. SoundBuff, GitHub paketinin SHA-256 değerini denetler ve klasörü gösterir.
+2. Chrome’da `chrome://extensions` sayfasında **Geliştirici modu** ve **Paketlenmemiş öğe yükle** ile bu klasörü seçin. Uzantı mağazada yayımlanana kadar son adımı Chrome’da tamamlamanız gerekir.
+3. İki uygulama aynı kullanıcı hesabında açıkken bağlantı otomatik kurulur. Windows ilk çalıştırmada yerel iletişim aracını kaydeder. Uzantı tanındığında üst çubuktaki Chrome simgesi bağlantıyı açıp kapatır. Android simgesi bağlantı sayfasını açar. Android uygulaması henüz yayımlanmadı.
+
+<img src="chrome/docs/windows-connections.png" width="330" alt="Windows bağlantı ayarları"> <img src="chrome/docs/chrome-connections.png" width="330" alt="Chrome bağlantı ayarları">
+
+**Uygulamalar → Google Chrome** başlığı sekmeleri gösterir ve gizler. Sekmeyi ilk kez bağlamak için o sekmede uzantıyı açın. Bağlıyken Chrome satırı ve kartın genel ses çubuğu uzantının genel sesini ayarlar. Seviyeyi uzantı uygular. Windows çıkışının ses seviyesi, önceden ayarlanan uygulama kısıtları ve APO kazancı fiziksel çıkışta geçerli kalır.
+
+Bağlı normal sekmelerin başlıkları, alan adları, kimlikleri ve ses ayarları yerel olarak paylaşılır. Gizli sekmeler ve ses verisi bağlantı üzerinden gönderilmez. Uzantının Sekmeler ekranı diğer Windows uygulamalarının adlarını ve ses düzeylerini gösterir.
 
 ## Yüzde göstergesi
 
@@ -203,6 +225,8 @@ python .\check_dynamics.py
 
 - Ses.cs, ui.xaml ve ShellUI.cs ana pencereyi ve sistem tepsisini yönetir.
 - Float.cs, float.xaml ve FloatMixer.cs yüzen denetimi oluşturur.
+- SettingsTransfer.cs ayar yedeğini ve içe aktarma doğrulamasını yönetir.
+- ChromeTabs.cs ve ChromeNativeHost.cs bağlı sekmeleri ve yerel iletişimi yönetir.
 - Mixer.cs ve SessionAudio.cs uygulama seslerini yönetir.
 - Recording.cs kayıt durumunu, WAV dosyasını ve Windows kayıt penceresini yönetir.
 - RecordingMixer.cs WASAPI kaynaklarını karıştırır. RecordingUI.cs kaynak listelerini, ayarları ve uyarıları yönetir.
