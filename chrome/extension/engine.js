@@ -120,6 +120,12 @@ function meter(id){
     return Math.max(...data.subarray(from,Math.ceil(Math.pow(1.55,i+1))))/255;
   });
 }
+function signalActive(s){
+  const buf=new Float32Array(512),now=performance.now();
+  s.signal.getFloatTimeDomainData(buf);
+  if(buf.some(v=>Math.abs(v)>.0001))s.lastSound=now;
+  return now-s.lastSound<1500;
+}
 function info(){
   if(!rec)return null;
   const r=rec;
@@ -211,16 +217,11 @@ async function handle(m){
     case 'pause':return pause();
     case 'finish':return finish();
     case 'meter':{
-      const audible=[],buf=new Float32Array(512),now=performance.now();
-      for(const s of sessions.values()){
-        s.signal.getFloatTimeDomainData(buf);
-        if(buf.some(v=>Math.abs(v)>.0001))s.lastSound=now;
-        if(now-s.lastSound<1500)audible.push(s.id);
-      }
+      const audible=[...sessions.values()].filter(signalActive).map(s=>s.id);
       return {meter:meter(m.id),audible,recording:info(),notice};
     }
     case 'state':return {
-      sessions:Object.fromEntries([...sessions].map(([id,s])=>[id,{id,host:s.host,p:s.p,incognito:s.incognito,warning:s.warning,output:s.ctx.sinkId||''}])),
+      sessions:Object.fromEntries([...sessions].map(([id,s])=>[id,{id,host:s.host,p:s.p,incognito:s.incognito,warning:s.warning,output:s.ctx.sinkId||'',audible:signalActive(s)}])),
       recording:info(),notice
     };
   }

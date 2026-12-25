@@ -17,7 +17,6 @@ partial class Ses {
  const string ExtensionHash="EA7CA2475BDD140A3F132BFD96DBCD867891366D491F51745A03926AEC92CE12";
  static bool chromeKnown,androidFocus,preparingExtension;
  static string setupMessage;
- static Button connectionRow;
  // Offline hint for a previously used extension. Never read browser preferences or site data.
  static bool HasChromeExtension(){
   if(testing)return chromeKnown;
@@ -36,15 +35,9 @@ partial class Ses {
    else OpenConnections(false);
   };
   Btn("androidLink").Click+=delegate{OpenConnections(true);};
-  Btn("connectionBack").Click+=delegate{ConnectionBack();};
   UI<CheckBox>("chromeCheck").Click+=delegate{SetChrome(UI<CheckBox>("chromeCheck").IsChecked==true);};
   Btn("chromeInstall").Click+=async delegate{await PrepareExtension();};
   ChromeStatus();
- }
- static void ChromeOption(){
-  connectionRow=new Button{Width=150,Height=30,Padding=new Thickness(5,0,5,0)};
-  connectionRow.Click+=delegate{OpenConnections(false);};
-  Row(T("Bağlantılar","Connections"),connectionRow);ChromeStatus();
  }
  static void SetChrome(bool enabled){
   cfg.ChromeEnabled=enabled;
@@ -71,11 +64,9 @@ partial class Ses {
   button.Background=on?BrushOf("tint"):Brushes.Transparent;
   Tip("chromeLink","Chrome · "+status+" · "+action);
   Tip("androidLink",T("Android · Bağlantılar","Android · Connections"));
-  if(connectionRow!=null)connectionRow.Content=on?T("Chrome bağlı  ›","Chrome connected  ›"):"Chrome · Android  ›";
   if(section!=Section.Connections)return;
   UI<Border>("chromeCard").BorderBrush=androidFocus?Brushes.Transparent:BrushOf("line");
   UI<Border>("androidCard").BorderBrush=androidFocus?BrushOf("line"):Brushes.Transparent;
-  Btn("connectionBack").Content=T("‹   Bağlantılar","‹   Connections");
   Txt("chromeState").Text=status;Txt("chromeState").Foreground=BrushOf(on?"accent":"sub");
   Txt("chromeAuto").Text=T("Otomatik bağlan","Connect automatically");
   var check=UI<CheckBox>("chromeCheck");check.IsChecked=cfg.ChromeEnabled;
@@ -93,7 +84,7 @@ partial class Ses {
   Txt("chromeHelp").Visibility=on||String.IsNullOrEmpty(setupMessage)?Visibility.Collapsed:Visibility.Visible;
   Txt("chromeHelp").Text=setupMessage??"";
   Txt("androidState").Text=T("Hazırlanıyor","Coming soon");
-  Txt("androidInfo").Text=T("Android uygulaması henüz kullanıma sunulmadı. Hazır olduğunda telefonunu buradan bağlayabilirsin.","The Android app is in development. You’ll be able to pair your phone here.");
+  Txt("androidInfo").Text=T("Android uygulamasının geliştirme sürümü var. Telefon bağlantısı hazır olduğunda buradan eşleştirebilirsin.","An Android development build is available. You’ll be able to pair your phone here when linking is ready.");
   Txt("connectionPrivacy").Text=T("Sekme ve uygulama adları ile ses düzeyleri yalnızca bu bilgisayarda paylaşılır. Gizli sekmeler paylaşılmaz.","Tab and app names and levels stay on this PC. Private tabs are excluded.");
  }
  static string PrepareArchive(byte[] bytes,string parent){
@@ -153,6 +144,8 @@ partial class Ses {
  }
  static void TestConnections(){
   Assert(Btn("androidLink").TranslatePoint(new Point(Btn("androidLink").ActualWidth,0),Btn("settings")).X<0,"platforms fit");
+  Btn("connectionsTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(section==Section.Connections&&(string)Btn("connectionsTab").Tag=="selectedTab","separate connection tab");
   chromeKnown=false;Btn("chromeLink").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(section==Section.Connections&&Btn("chromeInstall").Visibility==Visibility.Visible,"Chrome setup");
   Shot("connections");

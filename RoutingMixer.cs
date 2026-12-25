@@ -248,6 +248,7 @@ partial class Ses {
   readonly TextBlock mark=Glyph("");
   readonly TextBlock empty=new TextBlock{Margin=new Thickness(0,10,7,6),TextAlignment=TextAlignment.Center,FontSize=12};
   readonly string id;
+  internal readonly DeviceVolumeControl volume;
   internal DeviceSection(string output){
    id=output;
    mark.HorizontalAlignment=HorizontalAlignment.Left;mark.FontSize=16;
@@ -258,7 +259,8 @@ partial class Ses {
     if(!closedSections.Remove(id))closedSections.Add(id);
     Expand();
    };
-   body.Children.Add(header);body.Children.Add(rows);rows.Children.Add(empty);
+   volume=new DeviceVolumeControl(id);
+   body.Children.Add(header);body.Children.Add(volume.root);body.Children.Add(rows);rows.Children.Add(empty);
    empty.SetResourceReference(TextBlock.ForegroundProperty,"sub");
   }
   void Expand(){
@@ -271,7 +273,7 @@ partial class Ses {
    label.Text=CompactDeviceName(e);header.ToolTip=DisplayName(e);
    count.Text=(id==ActiveKey?T("Genel","Main")+" · ":"")+size;
    mark.Text=OutputGlyph(e);
-   Pick(header,id==ActiveKey);Expand();
+   Pick(header,id==ActiveKey);volume.Update();Expand();
    empty.Text=error?T("Çıkış okunamadı. Yeniden deneniyor.","Could not read output. Retrying."):T("Etkin uygulama yok","No active apps");
    empty.Visibility=size==0?Visibility.Visible:Visibility.Collapsed;
    AutomationProperties.SetName(header,label.Text+" · "+count.Text);

@@ -115,7 +115,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     assert popup("document.querySelector('#current input').getAttribute('aria-valuetext')")=='%180'
     print("PASS auto connect, protection off, proportional master")
     if '--windows' in sys.argv:
-        # Use a deterministic companion in this temporary browser profile.
+        # A running SoundBuff may have already opened its real native messaging port.
+        # Close that connection in the temporary browser before installing the test companion.
+        popup("chrome.runtime.sendMessage({to:'worker',op:'settings',patch:{windowsLink:false}})")
+        sw.evaluate("async()=>{const {options}=await chrome.storage.local.get('options');await chrome.storage.local.set({options:{...options,windowsLink:true}});await chrome.storage.local.remove('windowsKnown')}")
         sw.evaluate("""() => {
           self.sent=[];
           chrome.runtime.connectNative=name=>{
@@ -135,6 +138,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
         page.wait_for_timeout(1400)
         first=sw.evaluate("sent.filter(m=>m.master!==undefined).at(-1)")
         assert first['master']==180 and first['tabs'][0]['level']==180 and 'url' not in first['tabs'][0], first
+        assert first['tabs'][0]['audible']
         sw.evaluate("receive({master:80,muted:false})")
         page.wait_for_timeout(500)
         assert config()['master']==80 and sw.evaluate("sent.filter(m=>m.master!==undefined).at(-1).tabs[0].level")==80

@@ -1,3 +1,4 @@
+import {playback} from './playback.js';
 import {bindFullscreen} from './fullscreen.js';
 import {site, siteGroup, groupLimit, defaults, options, saved, change, normalize, profileFrom, combined, anchor} from './model.js';
 
@@ -40,7 +41,7 @@ async function refresh(all=false){
   await icon(null,defaults,{...o,master:100,muted:false});
   const tabs=await chrome.tabs.query({});
   await Promise.all(tabs.filter(t=>all||state.sessions[t.id]||t.active).map(t=>mark(t,state,o)));
-  publish(state,o,tabs);
+  await publish(state,o,tabs);
 }
 async function configure(opts){
   await chrome.storage.local.set({options:opts});
@@ -240,7 +241,7 @@ chrome.tabs.onRemoved.addListener(id=>run(async()=>{
   await rememberSound(id,null);
   const pins=(await chrome.storage.session.get('pins')).pins||[];
   if(pins.includes(id))await chrome.storage.session.set({pins:pins.filter(n=>n!==id)});
-  if((await managed())[id])await stop(id);
+  if((await managed())[id])await stop(id);else if(connected)await refresh();
 }));
 chrome.tabs.onUpdated.addListener((id,changes,tab)=>{
   if('audible' in changes||changes.url)run(async()=>{
@@ -248,9 +249,8 @@ chrome.tabs.onUpdated.addListener((id,changes,tab)=>{
     if(host&&(tab.audible||('audible' in changes&&!changes.url)))await rememberSound(id,host);
     else if(changes.url&&(await chrome.storage.session.get('heard')).heard?.[id]!==host)await rememberSound(id,null);
   });
-  if(connected&&changes.title&&!tab.incognito)run(async()=>{
-    const state=await engine('state');
-    if(state.sessions[id])publish(state,await prefs(),await chrome.tabs.query({}));
+  if(connected&&!tab.incognito&&('audible' in changes||changes.title||changes.mutedInfo||changes.url))run(async()=>{
+    await publish(await engine('state'),await prefs(),await chrome.tabs.query({}));
   });
   if(!changes.url&&!changes.mutedInfo&&changes.status!=='complete')return;
   run(async()=>{
@@ -263,15 +263,28 @@ chrome.tabs.onUpdated.addListener((id,changes,tab)=>{
 // Native messaging stays local. Never publish URLs, private tabs or audio buffers.
 let port, connected=false, windowsApps=[];
 const retryAlarm='soundbuff-windows';
-function publish({sessions},opts,tabs){
+async function publish({sessions,recording},opts,tabs){
   if(!connected||!port||!opts.windowsLink)return;
+  const channel=port;
   const visible=new Map(tabs.filter(t=>!t.incognito).map(t=>[t.id,t]));
   const channels=Object.values(sessions).filter(s=>!s.incognito&&visible.has(s.id)&&site(visible.get(s.id).url)===s.host)
-    .slice(0,128).map(({id,host,p})=>({
+    .slice(0,128).map(({id,host,p,audible})=>({
       id,host,title:(visible.get(id).title||host).slice(0,160),level:combined(p,opts).level,
-      cap:opts.active?p.cap:Math.min(100,p.cap),mute:p.mute
+      cap:opts.active?p.cap:Math.min(100,p.cap),mute:p.mute||!!visible.get(id).mutedInfo?.muted,
+      audible:!!audible||!!visible.get(id).audible,recording:!!recording?.ids.includes(id)
     }));
-  port.postMessage({tabs:channels,master:Math.min(opts.master,opts.active?500:100),muted:opts.muted,active:opts.active});
+  const heard=(await chrome.storage.session.get('heard')).heard||{};
+  const permission=await chrome.permissions.contains({origins:['http://*/*','https://*/*']});
+  const extra=[...visible.values()].filter(t=>site(t.url)&&!sessions[t.id]&&(t.audible||heard[t.id]===site(t.url)))
+    .sort((a,b)=>Number(b.audible)-Number(a.audible)).slice(0,128-channels.length);
+  const native=await Promise.all(extra.map(async t=>{
+    const host=site(t.url);
+    const player=permission?await playback({...t,host}):null;
+    const direct=!!player&&['playing','paused'].includes(player.state);
+    return {id:t.id,host,title:(t.title||host).slice(0,160),level:direct?player.level:0,cap:100,
+      mute:!!t.mutedInfo?.muted||!!player?.muted,audible:!!t.audible,unlinked:true,direct};
+  }));
+  if(port===channel&&connected)channel.postMessage({tabs:[...channels,...native],master:Math.min(opts.master,opts.active?500:100),muted:opts.muted,active:opts.active});
 }
 function clearLink(){
   if(port)port.disconnect();
@@ -280,6 +293,8 @@ function clearLink(){
 async function retryWindows(){
   if(!port&&(await prefs()).windowsLink)chrome.alarms.create(retryAlarm,{delayInMinutes:1});
 }
+chrome.permissions.onAdded.addListener(()=>run(refresh));
+chrome.permissions.onRemoved.addListener(()=>run(refresh));
 chrome.alarms.onAlarm.addListener(a=>{
   if(a.name===retryAlarm)run(async()=>link((await prefs()).windowsLink));
 });
@@ -314,12 +329,26 @@ async function link(enable){
       if(msg.master!==opts.master||msg.muted!==opts.muted)await configure({...opts,master:msg.master,muted:msg.muted});
       return;
     }
+    if(msg.watchTabs){await refresh();return;}
     if(!Number.isInteger(msg.id))return;
     const s=(await managed())[msg.id];
-    if(!s||s.incognito||s.host!==msg.host)return;
+    if(!s){
+      const tab=await currentTab(msg.id,msg.host);
+      if(tab.incognito)return;
+      if(typeof msg.mute==='boolean'){await chrome.tabs.update(tab.id,{muted:msg.mute});if(!msg.mute&&await chrome.permissions.contains({origins:['http://*/*','https://*/*']}))await playback({...tab,host:msg.host},'unmute');}
+      else if(Number.isInteger(msg.level)&&msg.level>=0&&msg.level<=100&&await chrome.permissions.contains({origins:['http://*/*','https://*/*']})){
+        await playback({...tab,host:msg.host},'volume',msg.level);
+      }
+      await refresh();return;
+    }
+    if(s.incognito||s.host!==msg.host)return;
     if(opts.master&&Number.isInteger(msg.level)&&msg.level>=0&&msg.level<=500)
       await setTab(s.id,s.host,{level:msg.level},false,true);
-    else if(typeof msg.mute==='boolean')await setTab(s.id,s.host,{mute:msg.mute},false,true);
+    else if(typeof msg.mute==='boolean'){
+      const tab=await currentTab(s.id,s.host);
+      if(!msg.mute&&tab.mutedInfo?.muted)await chrome.tabs.update(s.id,{muted:false});
+      await setTab(s.id,s.host,{mute:msg.mute},false,true);
+    }
   }));
 }
 run(async()=>{

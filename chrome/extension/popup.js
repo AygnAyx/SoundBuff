@@ -77,6 +77,30 @@ async function focusTab(t){
 }
 let data,tab,o,view='home',compact,recording,planning=false,selected=new Set(),sounds=new Set(),busy=0,editCount=0;
 let master,currentBar,watchKey='',micOK=false;
+const backgroundOrigins=['http://*/*','https://*/*'];
+let backgroundGranted=false,backgroundChecking=false;
+async function refreshBackgroundPermission(){
+  backgroundGranted=await chrome.permissions.contains({origins:backgroundOrigins});
+  $('backgroundAccess').hidden=backgroundGranted;
+  $('backgroundPermission').checked=backgroundGranted;
+}
+async function changeBackgroundPermission(enable){
+  if(backgroundChecking)return;
+  backgroundChecking=true;
+  try{
+    if(enable){
+      if(!await chrome.permissions.request({origins:backgroundOrigins}))warn('Arka plan denetimi için site erişimi gerekli.');
+    }else await chrome.permissions.remove({origins:backgroundOrigins});
+    await refreshBackgroundPermission();
+    if(view==='tabs')drawList(true);
+  }catch(e){warn(e);}
+  finally{backgroundChecking=false;$('backgroundPermission').checked=backgroundGranted;}
+}
+$('backgroundAccess').onclick=()=>changeBackgroundPermission(true);
+$('backgroundPermission').onchange=e=>changeBackgroundPermission(e.target.checked);
+chrome.permissions.onAdded.addListener(()=>refreshBackgroundPermission().then(()=>{if(data&&view==='tabs')drawList(true);}));
+chrome.permissions.onRemoved.addListener(()=>refreshBackgroundPermission().then(()=>{if(data&&view==='tabs')drawList(true);}));
+
 const getTab=n=>data.tabs.find(t=>t.id===n);
 const audible=t=>!!t.audible||!!data.sessions[t.id]&&sounds.has(t.id);
 const heard=new Map();
@@ -208,7 +232,7 @@ async function outputPicker(t){
   }
   if(data.sessions[t.id]?.warning)$('dialogMessage').textContent=data.sessions[t.id].warning;
 }
-function mediaButton(t){
+function mediaButton(t,onStatus){
   const button=btn('play','Oynatıcı aranıyor');
   button.classList.add('playback');
   let pending=false,state='',last=0;
@@ -218,7 +242,10 @@ function mediaButton(t){
   async function sync(action){
     if(pending)return;
     pending=true;
-    let next=await playback(t,action);
+    const result=await playback(t,action);
+    let next=result.state;
+    onStatus(result);
+    if(action)ask('refresh').catch(warn);
     if(next==='blocked'){
       warn('Oynatma engellendi. Videoyu veya sesi sekmede başlat.');
       next='paused';
@@ -257,43 +284,71 @@ function makeRow(t,mini=false,grouped=false){
   }
   const mute=btn('speaker','Sessize al',async()=>{
     const current=getTab(t.id);
+    if(!current)return;
     if(current.muted){await chrome.tabs.update(t.id,{muted:false});await load();paint();return;}
-    if(!data.sessions[t.id]&&t.id!==id){await chrome.tabs.update(t.id,{muted:true});await load();paint();return;}
+    if(!data.sessions[t.id]&&(t.id!==id||canDirect())){
+      if(canDirect()&&direct.muted){direct=await playback(current,'unmute');draw();return;}
+      await chrome.tabs.update(t.id,{muted:true});await load();paint();return;
+    }
     await setTab(current,{mute:!current.p.mute});
   });
   const gear=btn('gear','Site ayarları',()=>siteDialog(getTab(t.id)));
   if(!grouped)head.append(logo(t));
-  const play=mini?null:mediaButton(t);
+  let direct=null,directBusy=false,directPending=null;
+  const canDirect=()=>backgroundGranted&&!data.sessions[t.id]&&direct&&['playing','paused'].includes(direct.state);
+  const play=mini?null:mediaButton(t,result=>{if(!directBusy){direct=result;draw();}});
   if(grouped)head.append(play);
   head.append(desc);
   if(!grouped&&play)head.append(play);
   head.append(gear,mute);box.append(head);
-  const vol=volume('Sekme sesi · '+(grouped?t.title:name(t)),n=>setTab(getTab(t.id),{level:n,mute:false}));
+  async function directVolume(level){
+    directPending=level;
+    if(directBusy)return;
+    directBusy=true;
+    try{
+      while(directPending!==null){
+        const desired=directPending;directPending=null;
+        const current=getTab(t.id);
+        if(!current||!canDirect())break;
+        const result=await playback(current,'volume',desired);
+        if(!['playing','paused'].includes(result.state)||result.level!==desired){
+          direct=result;warn('Oynatıcı ses düzeyini değiştirmedi.');break;
+        }
+        direct=result;
+      }
+    }finally{directBusy=false;directPending=null;draw();ask('refresh').catch(warn);}
+  }
+  const vol=volume('Sekme sesi · '+(grouped?t.title:name(t)),n=>{
+    if(canDirect())directVolume(n);
+    else if(data.sessions[t.id]||t.id===id)setTab(getTab(t.id),{level:n,mute:false});
+  });
   box.append(vol.node);
   const help=el('button','','link tabHelp');
   help.onclick=()=>focusTab(t);
   box.append(help);
   function draw(){
     const now=getTab(t.id);if(!now)return;
-    const p=now.p,quiet=p.mute||now.muted,limit=o.active?p.cap:Math.min(100,p.cap);
-    const ready=!!data.sessions[t.id],n=combined(p,o).level;
+    const p=now.p,limit=o.active?p.cap:Math.min(100,p.cap);
+    const ready=!!data.sessions[t.id],native=canDirect(),n=native?direct.level:combined(p,o).level;
+    const quiet=now.muted||(native?direct.muted:p.mute);
     title.textContent=mini?name(now):now.title||name(now);
     if(grouped&&siteGroup(now.host)==='youtube.com')title.textContent=title.textContent.replace(/ - YouTube$/,'');
     if(!mini){
       const sink=data.sessions[t.id]?.output;
-      const label=!ready?'Bağlı değil':sink?outputNames.get(sink)||'Özel ses çıkışı':'Sistem varsayılanı';
+      const label=!ready?(native?'Oynatıcı sesi · %0–100':'Bağlı değil'):sink?outputNames.get(sink)||'Özel ses çıkışı':'Sistem varsayılanı';
       deviceName.textContent=label;
       output.disabled=!ready;
-      output.title=ready?'Ses çıkışını değiştir · '+label:'Önce sekmede SoundBuff’ı aç';
+      output.title=ready?'Ses çıkışını değiştir · '+label:native?'Doğrudan oynatıcı sesi. Çıkış ve yükseltme için bu sekmede SoundBuff’ı aç.':'Önce sekmede SoundBuff’ı aç';
       output.setAttribute('aria-label',output.title);
       output.classList.toggle('assigned',!!sink);
       title.classList.toggle('playing',audible(now)&&!quiet);
     }
-    title.title=(now.title||name(now))+' · '+(ready?'Sekme sesi':'Hedef')+' %'+n;
+    title.title=(now.title||name(now))+' · '+(ready?'Sekme sesi':native?'Oynatıcı sesi':'Hedef')+' %'+n;
     mute.replaceChildren(glyph(quiet?'muted':'speaker'));mute.classList.toggle('quiet',quiet);
     mute.title=quiet?'Sesi aç':'Sessize al';mute.setAttribute('aria-label',mute.title);
-    vol.draw(n,limit,!ready&&t.id!==id);
-    help.hidden=ready;help.textContent=t.id===id?'Ses izni için eklentiyi yeniden aç':'Bağlamak için sekmeye geç ve SoundBuff’ı aç ›';
+    if(!directBusy)vol.draw(n,native?100:limit,!ready&&!native&&t.id!==id);
+    help.hidden=ready||native;
+    help.textContent=t.id===id?'Ses izni için eklentiyi yeniden aç':backgroundGranted?'Tam ses denetimi için sekmede SoundBuff’ı aç ›':'Bağlamak için sekmeye geç ve SoundBuff’ı aç ›';
   }
   draw();box.draw=draw;return box;
 }
@@ -402,7 +457,7 @@ $('allTabs').onclick=async()=>{
     b.onclick=async()=>{
       if(listed)heard.delete(t.id);
       await ask('pin',{id:t.id,on:!listed});$('dialog').close();await load();drawList(true);
-      if(!listed&&!data.sessions[t.id]){
+      if(!listed&&!data.sessions[t.id]&&!backgroundGranted){
         try{
           await ask('set',{id:t.id,host:t.host,patch:{},save:false});await load();drawList(true);
         }catch{warn('Eklendi. Ses erişimi için o sekmede SoundBuff’ı aç.');}
@@ -759,7 +814,7 @@ function drawWindows(){
   $('windowsStatus').textContent=status;
   $('windowsCard').classList.toggle('linked',!!data.connected);
   $('windowsInfo').textContent=data.connected?'Chrome genel sesi eşitleniyor. Bağlı sekmelerin sesini Windows karıştırıcısından da ayarlayabilirsin.':
-    o.windowsLink?'Windows’ta SoundBuff’ı aç. Ayarlar → Uygulama → Bağlantılar altında Chrome bağlantısını etkinleştir.':
+    o.windowsLink?'Windows’ta SoundBuff’ı aç. Ayarlar → Bağlantılar altında Chrome bağlantısını etkinleştir.':
     'Otomatik bağlantı kapalı. Windows’a bağlanmak için anahtarı aç.';
   $('windowsAction').textContent=data.connected?'Windows karıştırıcısını aç':'Yeniden dene';
   $('windowsAction').disabled=!o.windowsLink;
@@ -827,6 +882,7 @@ for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b
 $('expand').onclick=()=>{layout(false);paint();};
 $('shrink').onclick=()=>{layout(true);navigate('home');};
 await load();
+await refreshBackgroundPermission();
 layout(o.layout==='last'?!o.lastExpanded:o.layout!=='expanded',false);
 buildCurrent();paint();
 micOK=(await micPermission())==='granted';

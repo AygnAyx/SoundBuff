@@ -404,7 +404,7 @@ partial class Ses {
 
   Btn("settings").Click+=delegate{Page(!UI<StackPanel>("options").IsVisible);};
   Btn("checkUpdates").Click+=async delegate{await CheckUpdates();};
-  Btn("back").Click+=delegate{if(section==Section.Connections)ConnectionBack();else Page(false);};
+  Btn("back").Click+=delegate{Page(false);};
   Btn("recordingTab").Click+=delegate{section=Section.Recording;Page(true);};
   Btn("shortcutsTab").Click+=delegate{section=Section.Shortcuts;foregroundKeys=false;Page(true);};
   Btn("keyboardMode").Click+=delegate{foregroundKeys=false;UI<ScrollViewer>("settingsBody").ScrollToTop();Rows();};
@@ -413,6 +413,7 @@ partial class Ses {
   Btn("floatButtonsMode").Click+=delegate{miniButtons=true;Rows();};
   Btn("meterTab").Click+=delegate{section=Section.Meters;Page(true);};
   Btn("appTab").Click+=delegate{section=Section.App;Page(true);};
+  Btn("connectionsTab").Click+=delegate{OpenConnections(false);};
   Btn("soundTab").Click+=delegate{SoundPage(null);};
   Btn("floatTab").Click+=delegate{miniButtons=false;section=Section.Floating;Page(true);};
   w.PreviewMouseDown+=delegate{
@@ -424,7 +425,6 @@ partial class Ses {
    if(plan!=null&&!plan.Hidden&&!plan.Folded&&!(e.OriginalSource is TextBox)&&e.Key==System.Windows.Input.Key.Escape){CloseRecordingPlan();e.Handled=true;return;}
    if(e.Key!=System.Windows.Input.Key.Escape||e.OriginalSource is TextBox)return;
    if(AskingToUnmute)EndPrompt();
-   else if(section==Section.Connections&&UI<StackPanel>("options").IsVisible)ConnectionBack();
    else if(appEditor!=null&&appEditor.ListOpen)appEditor.CloseList();
    else if(UI<Border>("appDetail").IsVisible)CloseAppDetail();
    else Page(UI<Grid>("management").IsVisible);

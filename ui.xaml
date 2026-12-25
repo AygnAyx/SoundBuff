@@ -481,10 +481,10 @@
      </Style>
     </StackPanel.Resources>
     <UniformGrid Rows="1" Height="40">
-     <Button Name="appTab"/><Button Name="recordingTab"/><Button Name="soundTab"/><Button Name="micSettingsTab"/>
+     <Button Name="appTab"/><Button Name="recordingTab"/><Button Name="soundTab"/><Button Name="micSettingsTab"/><Button Name="devicesTab"/>
     </UniformGrid>
     <UniformGrid Rows="1" Height="40">
-     <Button Name="devicesTab"/><Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/>
+     <Button Name="meterTab"/><Button Name="floatTab"/><Button Name="shortcutsTab"/><Button Name="connectionsTab"/>
     </UniformGrid>
    </StackPanel>
   </Grid>
@@ -649,7 +649,6 @@
   <UniformGrid Rows="1"><Button Name="floatGeneralMode" Padding="0" Margin="0,0,2,0"/><Button Name="floatButtonsMode" Padding="0" Margin="2,0,0,0"/></UniformGrid>
  </Border>
  <StackPanel Name="connectionCards" Visibility="Collapsed">
-  <Button Name="connectionBack" HorizontalAlignment="Left" Padding="6,0" Height="30" Background="Transparent" Foreground="{DynamicResource accent}"/>
   <Border Name="chromeCard" BorderThickness="1" Style="{StaticResource settingsCard}" Padding="15,13" Margin="0,5,0,0">
    <StackPanel>
     <Grid Height="24">

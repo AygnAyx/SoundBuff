@@ -178,6 +178,7 @@ partial class Ses {
   Btn("soundTab").Content=T("Ses işleme","Processing");
   Btn("micSettingsTab").Content=T("Mikrofon","Microphone");
   Btn("floatTab").Content=T("Yüzen düğme","Floating");
+  Btn("connectionsTab").Content=T("Bağlantılar","Connections");
  }
  static string rowGroup="rows";
  static void Row(string name,Control c){
@@ -381,9 +382,9 @@ partial class Ses {
   if(miniChoice!=null)miniChoice.IsOpen=false;
   leftChoice=rightChoice=null;
   CancelCapture();
-  string[] tabs={"appTab","recordingTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab","micSettingsTab"};
+  string[] tabs={"appTab","recordingTab","soundTab","devicesTab","meterTab","floatTab","shortcutsTab","micSettingsTab","connectionsTab"};
   for(int i=0;i<tabs.Length;i++){
-   var tab=Btn(tabs[i]);bool selected=(int)section==i||i==0&&section==Section.Connections;
+   var tab=Btn(tabs[i]);bool selected=(int)section==i;
    tab.Tag=selected?"selectedTab":null;tab.Foreground=BrushOf(selected?"accent":"sub");
   }
   UI<Border>("micMenu").Visibility=section==Section.Mic?Visibility.Visible:Visibility.Collapsed;

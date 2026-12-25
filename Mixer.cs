@@ -235,7 +235,7 @@ partial class Ses {
    if(copying)AppendCopies(readings);
    lastSessions=readings;
    if(WatchingApps)ShareWindows(readings);
-   if(ChromeConnected&&showing)PaintChrome();
+   if(ChromeConnected&&showing){PaintChrome();PollChromeTabs();}
    if(!cfg.Paused&&(home||showing||floating||allApps))InspectMix(readings,limits);
    if(appEditor!=null)appEditor.Refresh();
    if(!monitor)mixer.ReleaseMeters();
@@ -247,6 +247,16 @@ partial class Ses {
  }
  static double AppPosition(int n){return n<=100?n:100+(n-100)/9.0;}
  static int AppPercent(double x){return (int)Math.Round(x<=100?x:100+9*(x-100));}
+ static void PaintLevelPalette(Slider bar,int n){
+  var fill=new LinearGradientBrush{MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(7,0),
+    EndPoint=new Point(7+Math.Max(1,bar.ActualWidth-14)*200/Math.Max(1,bar.Maximum),0)};
+   fill.GradientStops.Add(new GradientStop(ReadingColor(0),0));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(100),.5));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(250),.5));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(500),.75));
+   fill.GradientStops.Add(new GradientStop(ReadingColor(1000),1));
+   fill.Freeze();bar.Foreground=fill;bar.Background=new SolidColorBrush(ReadingColor(n));
+ }
  // A shared non-interactive readout, above any clipping scroll viewers.
  static class VolumeHint {
   static Slider owner;
@@ -575,14 +585,7 @@ partial class Ses {
    mute.ToolTip=General?(MixOutputs().Count<=1?MuteLabel():blocked?T("Çıkışların sesini aç","Unmute outputs"):T("Tüm çıkışları sessize al","Mute all outputs")):blocked?T("Kaynak veya çıkış sessizde","Source or output muted"):
     muted?T("Sesi aç","Unmute")+" · "+P(n):T("Sessize al","Mute");
    AutomationProperties.SetName(mute,title+" · "+mute.ToolTip);
-   var fill=new LinearGradientBrush{MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(7,0),
-    EndPoint=new Point(7+Math.Max(1,bar.ActualWidth-14)*200/Math.Max(1,bar.Maximum),0)};
-   fill.GradientStops.Add(new GradientStop(ReadingColor(0),0));
-   fill.GradientStops.Add(new GradientStop(ReadingColor(100),.5));
-   fill.GradientStops.Add(new GradientStop(ReadingColor(250),.5));
-   fill.GradientStops.Add(new GradientStop(ReadingColor(500),.75));
-   fill.GradientStops.Add(new GradientStop(ReadingColor(1000),1));
-   fill.Freeze();bar.Foreground=fill;bar.Background=new SolidColorBrush(ReadingColor(n));
+   PaintLevelPalette(bar,n);
   }
   void CommitValue(bool toggle){
    if(General){

@@ -6,6 +6,8 @@ SoundBuff, Windows için bir ses denetim uygulamasıdır. Sistem sesini ve uygul
 
 **Ayarlar → Uygulama** bölümünde açık temayı, yüksek ses uyarısını, Windows sesiyle eşitlemeyi, genel üst sınırı ve ses adımını ayarlayabilirsiniz. Yüzen düğmenin görünürlüğünü **Yüzen düğme** sekmesinden, ses göstergelerini **Göstergeler** sekmesinden yönetin.
 
+Bu depoda Windows 1.3.1, [Chrome 0.4.2](chrome/README.md) ve [Android 0.1.0](android/README.md) kaynakları bulunur. İndirme bağlantıları yayımlanan Windows 1.3.0 ve Chrome 0.4.0 paketlerine yönlendirir.
+
 ## İndirme ve güncelleme
 
 [SoundBuff.exe indir](https://github.com/AygnAyx/SoundBuff-Releases/releases/latest/download/SoundBuff.exe) · [Sürüm notları](https://github.com/AygnAyx/SoundBuff-Releases/releases/latest)
@@ -15,6 +17,10 @@ Windows x64 ve .NET Framework 4.8 gerekir. İlk kullanımda SoundBuff.exe dosyas
 **Ayarlar → Uygulama → Güncellemeler** satırındaki **Denetle** düğmesi GitHub üzerinden son kararlı sürümü sorgular. GitHub hesabı gerekmez. Denetim yalnızca düğmeye bastığınızda çalışır. Yeni sürüm varsa **Sürümü aç** ile GitHub indirme sayfasına gidin.
 
 Güncellemek için devam eden kaydınızı kaydedin, sistem tepsisindeki SoundBuff menüsünden **Çıkış** seçeneğini kullanın ve eski EXE dosyasını indirdiğiniz sürümle değiştirin. Kullanıcı ayarları ayrı saklanır.
+
+## Android uygulaması
+
+Android 0.1.0 geliştirme sürümünün kaynak kodu ve derleme bilgileri [android/README.md](android/README.md) bölümündedir. Android ve Windows arasındaki bağlantı sonraki aşamadadır.
 
 ## Ayarları aktarma
 
@@ -28,13 +34,13 @@ Kayıt sürerken içe aktarma yapılmaz. Onaydan sonra önceki ayarlar `%LOCALAP
 
 Uzantı kendi başına da çalışır. Sekme seslerini ayrı ayrı ayarlayabilir, ses profili ve çıkış aygıtı seçebilir, mikrofonla birlikte kayıt yapabilirsiniz.
 
-1. Windows 1.3.0 sürümünde üst çubuktaki Chrome simgesinden veya **Ayarlar → Uygulama → Bağlantılar** bölümünden **Uzantıyı indir ve kurulumu hazırla** düğmesine basın. SoundBuff, GitHub paketinin SHA-256 değerini denetler ve klasörü gösterir.
+1. Üst çubuktaki Chrome simgesinden veya **Ayarlar → Bağlantılar** bölümünden **Uzantıyı indir ve kurulumu hazırla** düğmesine basın. Windows 1.3.0’da bu bölüm **Ayarlar → Uygulama → Bağlantılar** altındadır. SoundBuff, GitHub paketinin SHA-256 değerini denetler ve klasörü gösterir.
 2. Chrome’da `chrome://extensions` sayfasında **Geliştirici modu** ve **Paketlenmemiş öğe yükle** ile bu klasörü seçin. Uzantı mağazada yayımlanana kadar son adımı Chrome’da tamamlamanız gerekir.
 3. İki uygulama aynı kullanıcı hesabında açıkken bağlantı otomatik kurulur. Windows ilk çalıştırmada yerel iletişim aracını kaydeder. Uzantı tanındığında üst çubuktaki Chrome simgesi bağlantıyı açıp kapatır. Android simgesi bağlantı sayfasını açar. Android uygulaması henüz yayımlanmadı.
 
 <img src="chrome/docs/windows-connections.png" width="330" alt="Windows bağlantı ayarları"> <img src="chrome/docs/chrome-connections.png" width="330" alt="Chrome bağlantı ayarları">
 
-**Uygulamalar → Google Chrome** başlığı sekmeleri gösterir ve gizler. Sekmeyi ilk kez bağlamak için o sekmede uzantıyı açın. Bağlıyken Chrome satırı ve kartın genel ses çubuğu uzantının genel sesini ayarlar. Seviyeyi uzantı uygular. Windows çıkışının ses seviyesi, önceden ayarlanan uygulama kısıtları ve APO kazancı fiziksel çıkışta geçerli kalır.
+**Uygulamalar → Google Chrome** başlığı sekmeleri gösterir ve gizler. Chrome 0.4.2 ile ses üreten ve bağlı sekmeler listelenir. Site erişimi verdiğiniz desteklenen oynatıcıları Windows’tan %0–100 arasında ayarlayabilirsiniz. Tam ses işleme için ilgili sekmede uzantıyı açın. Bağlıyken Chrome satırı ve kartın genel ses çubuğu uzantının genel sesini ayarlar. Seviyeyi uzantı uygular. Windows çıkışının ses seviyesi, önceden ayarlanan uygulama kısıtları ve APO kazancı fiziksel çıkışta geçerli kalır.
 
 Bağlı normal sekmelerin başlıkları, alan adları, kimlikleri ve ses ayarları yerel olarak paylaşılır. Gizli sekmeler ve ses verisi bağlantı üzerinden gönderilmez. Uzantının Sekmeler ekranı diğer Windows uygulamalarının adlarını ve ses düzeylerini gösterir.
 
@@ -48,6 +54,7 @@ Ses ve mikrofon göstergelerinde %0–100 arası Windows seviyesini izler. Yüks
 
 **Uygulamalar** sekmesinde bağlı çıkışların başlığına tıklayarak o aygıtın listesini açıp kapatın. Uygulama önce bir ses oturumu başlatmalıdır. Sistem sesleri ayrı uygulamalar gibi taşınamaz.
 
+- Her çıkış başlığının altındaki ses çubuğu yalnızca o aygıtı ayarlar. Genel sekmesindeki aygıt yüzdesinin üzerine gelince küçük bir çubuk açılır ve fare tekerleğiyle seviye değiştirilebilir.
 - **Genel ses** listelenen tüm bağlı çıkışları birlikte ayarlar. Seviyeler farklıysa çubuk en yüksek değeri gösterir. Her uygulama ve kopyası kendi çıkışının seviyesini, aygıt sınırını ve genel üst sınırı aşmadan çalışır. Equalizer APO etkin olmayan çıkışlar en fazla %100’e ulaşır. Windows ile eşitleme kapalıyken yalnızca kazanç ayarlanır.
 - Çubuklardaki sarı çizgi uygulamanın, açık mavi çizgi aygıtın ses sınırını gösterir. Yüzdeyi ve ilgili aygıtı görmek için çizginin üzerinde bekleyin. Aynı noktadaki sınırlar tek balonda listelenir. **Genel ses** çubuğunda bağlı aygıtların sınırlarını birlikte görebilirsiniz.
 - **Sessize al** bu sekmede tüm çıkışları susturur. Sesi yeniden açtığınızda önceden sessizde olan çıkışlar sessiz kalır.

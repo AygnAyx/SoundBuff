@@ -244,7 +244,7 @@ partial class Ses{
   Func<string,string[]> captions=id=>UI<StackPanel>(id).Children.OfType<Grid>().Select(row=>row.Children.OfType<TextBlock>().First().Text).ToArray();
   Assert(Txt("controlTitle").Text=="Ses düzeyi"&&UI<Border>("controlCard").IsVisible&&w.FindName("volumeTab")==null&&
    captions("controls").SequenceEqual(new[]{"Yüksek ses uyarısı","Windows sesiyle eşitle","Genel üst sınır","Ses adımı"}),"volume grouped under application");
-  Assert(captions("rows").SequenceEqual(new[]{"Windows ile başlat","Bağlantılar","Ayar yedeği","Öncelikli çıkış","Dil","Açık tema"})&&UI<StackPanel>("rows").Children.Count==6,"no status row or duplicate toggles");
+  Assert(captions("rows").SequenceEqual(new[]{"Windows ile başlat","Ayar yedeği","Öncelikli çıkış","Dil","Açık tema"})&&UI<StackPanel>("rows").Children.Count==5,"no status row or duplicate toggles");
   TestConnections();
   Btn("recordingTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("recordingSettings");
   Assert(section==Section.Recording&&Btn("recordingTab").Content.ToString()=="Kayıt"&&
@@ -1166,7 +1166,7 @@ partial class Ses{
   string player=@"exe:c:\program files\windows media player\wmplayer.exe";
   PutLevel("*",player,"Windows Media Player",50);
   PutLevel("*",edge,"Microsoft Edge",125);balance();Shot("apps");Shot("appsAt755");
-  browser=new ChromeState{active=true,master=100,tabs=new[]{new ChromeItem{id=2,title="YouTube · Music",host="youtube.com",level=120,cap=500},new ChromeItem{id=3,title="Podcast",host="example.org",level=70,cap=500}}};
+  browser=new ChromeState{active=true,master=100,tabs=new[]{new ChromeItem{id=2,title="YouTube · Music",host="youtube.com",level=120,cap=500,audible=true,recording=true},new ChromeItem{id=3,title="Podcast",host="example.org",level=70,cap=500},new ChromeItem{id=4,title="Browser audio",host="audio.test",level=35,cap=100,unlinked=true,direct=true,audible=true}}};
   chromeSend=new System.Collections.Concurrent.BlockingCollection<string>();
   PaintChrome();balance();Assert(row.Reading==P(100),"Chrome mirrors extension");
   Shot("chrome-mixer");
@@ -1589,6 +1589,11 @@ partial class Ses{
   engine.Balance(music,cfg.AppLevels,true,MixLimit(usb.Id));refresh();
   Assert(Math.Abs(music.Raw-.7)<.0001&&appRows[slot].Reading==P(450)&&appRows["web"].Reading==P(150)&&
    appRows[RowId(tv.Id,web.Key)].Reading==P(100),"shared preference clipped per output");
+  int mainBefore=MixLimit(main.Id),usbBefore=MixLimit(usb.Id);
+  sections[tv.Id].volume.bar.Value=65;refresh();
+  Assert(MixLimit(tv.Id)==65&&MixLimit(main.Id)==mainBefore&&MixLimit(usb.Id)==usbBefore,"independent output slider");
+  sections[tv.Id].volume.Wheel(-120);refresh();
+  Assert(MixLimit(tv.Id)==65-cfg.Step&&MixLimit(main.Id)==mainBefore,"independent output wheel");
   generalRow.bar.Value=40;engine.Balance(music,cfg.AppLevels,true,MixLimit(usb.Id));refresh();
   Assert(outputs.All(e=>MixLimit(e.Id)==40)&&music.Level==40&&appRows[slot].Reading==P(40),"decrease Windows levels on all");
   generalRow.bar.Value=AppPosition(500);engine.Balance(music,cfg.AppLevels,true,MixLimit(usb.Id));refresh();

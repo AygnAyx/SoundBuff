@@ -5,6 +5,9 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
 using System.Windows.Media;
 using System.Windows.Automation;
 using Microsoft.Win32;
@@ -25,6 +28,7 @@ partial class Ses{
  static string approvedOutput;
  static bool applyingSwitch;
  static readonly Dictionary<string,TextBlock> volumeLabels=new Dictionary<string,TextBlock>();
+ static readonly Dictionary<string,DeviceVolumeControl> homeVolumes=new Dictionary<string,DeviceVolumeControl>();
  static int Desired(OutputProfile p,int max){
   int value=cfg.HoldLevel?cfg.CommonLevel:p.LastLevel;
   if(value<0)return -1;
@@ -55,11 +59,14 @@ partial class Ses{
    var text=entry.Value;
    int live=0;
    bool playing=!active&&liveOutputLevels.TryGetValue(entry.Key,out live)&&outputs.Any(o=>o.Id==entry.Key&&o.Online);
-   text.Text=playing?(OutputSilent(entry.Key)?T("Sessiz","Muted"):P(live)):OutputLevel(entry.Key);
+   var ep=outputs.Find(o=>o.Id==entry.Key&&o.Online);
+   int? level=playing?(int?)live:ReadOutputLevel(ep);
+   text.Text=ep!=null&&OutputSilent(entry.Key)?T("Sessiz","Muted"):level.HasValue?P(level.Value):OutputLevel(entry.Key);
    if(!Master.Muted&&!cfg.Paused&&active&&cfg.HoldLevel&&For(entry.Key).LastLevel>=0&&For(entry.Key).LastLevel!=Level)
     text.Text=SavedText(entry.Key)+" → "+P(Level);
    if(!cfg.Paused&&!OutputSilent(entry.Key)&&issues.ContainsKey("gain:"+entry.Key))text.Text="≈"+text.Text;
-   text.ToolTip=T("Son aygıt seviyesi  ","Last device volume  ")+SavedText(entry.Key);
+   text.ToolTip=ep==null?T("Son aygıt seviyesi  ","Last device volume  ")+SavedText(entry.Key):null;
+   DeviceVolumeControl control;if(homeVolumes.TryGetValue(entry.Key,out control)&&control.root.IsVisible)control.Update();
   }
  }
  static void RememberVolume(bool switched){
@@ -250,7 +257,7 @@ partial class Ses{
  }
  static void RenderHomeOutputs(){
   var home=UI<StackPanel>("outputs");
-  home.Children.Clear();volumeLabels.Clear();
+  home.Children.Clear();volumeLabels.Clear();homeVolumes.Clear();
   int count=outputs.Count(e=>e.Online&&liveOutputLevels.ContainsKey(e.Id));
   UI<Border>("playingBadge").Visibility=count>0?Visibility.Visible:Visibility.Collapsed;
   int muted=outputs.Count(e=>e.Online&&quietStreams.Contains(e.Id));
@@ -325,6 +332,7 @@ partial class Ses{
    desc.Margin=new Thickness(30,0,two?105:56,0);
    var volume=new TextBlock{FontSize=two?12:13,FontWeight=FontWeights.SemiBold,Foreground=BrushOf(highlighted?"accent":"sub"),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
    volumeLabels[e.Id]=volume;content.Children.Add(volume);
+   if(e.Online)BindOutputPopup(e,volume);
   }
   bool install=!setup&&e.Online&&(!e.Attached||e.Disabled);
   var face=new Button{Content=content,HorizontalContentAlignment=HorizontalAlignment.Stretch,Background=BrushOf(active?"tint":"card"),Margin=new Thickness(0,1,setup?0:54,1),Padding=new Thickness(6,1,9,1),ToolTip=e.Name+" · "+e.Driver};
@@ -345,6 +353,27 @@ partial class Ses{
    row.Children.Add(button);
   }
   return row;
+ }
+ static void BindOutputPopup(Endpoint e,TextBlock target){
+  var control=new DeviceVolumeControl(e.Id);homeVolumes[e.Id]=control;
+  control.root.Margin=new Thickness(0);
+  var caption=new TextBlock{Text=CompactDeviceName(e),FontSize=12,Foreground=BrushOf("sub"),TextTrimming=TextTrimming.CharacterEllipsis};
+  var content=new StackPanel{Width=205};content.Children.Add(caption);content.Children.Add(control.root);
+  var face=new Border{Background=BrushOf("card"),BorderBrush=BrushOf("line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(11),Padding=new Thickness(10,7,10,5),Child=content};
+  var popup=new Popup{PlacementTarget=target,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=face,VerticalOffset=-4,HorizontalOffset=-120};
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(200)};
+  timer.Tick+=delegate{
+   if(target.IsMouseOver||face.IsMouseOver||control.bar.IsMouseCaptureWithin)return;
+   timer.Stop();popup.IsOpen=false;
+  };
+  target.Cursor=Cursors.Hand;
+  target.MouseEnter+=delegate{control.Update();if(!cfg.Paused&&control.bar.IsEnabled){popup.IsOpen=true;timer.Start();}};
+  target.MouseLeave+=delegate{if(popup.IsOpen)timer.Start();};
+  target.PreviewMouseLeftButtonDown+=(sender,args)=>{args.Handled=true;};
+  target.PreviewMouseLeftButtonUp+=(sender,args)=>{args.Handled=true;};
+  target.PreviewMouseWheel+=(sender,args)=>{control.Update();if(!control.bar.IsEnabled)return;args.Handled=true;control.Wheel(args.Delta);};
+  target.Unloaded+=delegate{timer.Stop();popup.IsOpen=false;};
+  target.IsVisibleChanged+=delegate{if(!target.IsVisible){timer.Stop();popup.IsOpen=false;}};
  }
  static void SwitchOutput(Endpoint e){
   if(!e.Online)return;
